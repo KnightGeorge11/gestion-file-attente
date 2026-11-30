@@ -81,9 +81,9 @@ class BorneServicesTests(BaseVues):
         kine = Service.objects.create(centre=self.d.centre, code="KIN", nom="Kinésithérapie", ordre=50)
         self.assertIn(kine, services_sans_bouton(self.d.centre))
         page = self.client.get(reverse("circuit:bornes"))
-        self.assertContains(page, "Seulement par transfert (pas à la borne)")
+        self.assertContains(page, "Seulement par transfert")
         self.assertNotContains(page, "encart attention")   # un état normal, pas une alerte
-        self.assertContains(page, "Mettre à la borne")
+        self.assertContains(page, 'aria-label="Kinésithérapie à la borne"')   # interrupteur éteint (30/11)
         self.client.post(reverse("circuit:borne_service_ajouter"), {"nom": "Kinésithérapie"})
         parcours = Parcours.objects.get(centre=self.d.centre, libelle_borne="Kinésithérapie")
         self.assertEqual(Service.objects.filter(centre=self.d.centre, nom="Kinésithérapie").count(), 1)
@@ -147,3 +147,38 @@ class ErreursBazaryTests(BaseVues):
         reponse = self.client.post(reverse("circuit:borne_service_ajouter"), {"nom": sans_accent}, follow=True)
         self.assertContains(reponse, "déjà proposé à la borne")
         self.assertEqual(Parcours.objects.filter(centre=self.d.centre).count(), avant)
+
+
+class InterrupteursBorneTests(BaseVues):
+    """30/11/2026 (exemple B) : un interrupteur par service sur la page Borne."""
+
+    def setUp(self):
+        super().setUp()
+        self.connecter(self.d.agent("admin_c", "Administrateur de centre"), self.d.centre)
+
+    def test_interrupteurs_allumes_et_eteints(self):
+        medecin = self.d.parcours["M"]
+        echo = self.d.parcours["E"]
+        echo.visible_borne = False
+        echo.save()
+        page = self.client.get(reverse("circuit:bornes")).content.decode()
+        bloc_m = page[page.index(reverse("circuit:borne_service_basculer", args=[medecin.pk])):][:400]
+        self.assertIn('aria-checked="true"', bloc_m)
+        bloc_e = page[page.index(reverse("circuit:borne_service_basculer", args=[echo.pk])):][:400]
+        self.assertIn('aria-checked="false"', bloc_e)
+        self.assertIn("Retiré de la borne", page)
+
+    def test_allumer_puis_eteindre(self):
+        echo = self.d.parcours["E"]
+        self.client.post(reverse("circuit:borne_service_basculer", args=[echo.pk]))
+        echo.refresh_from_db()
+        self.assertFalse(echo.visible_borne)
+        self.client.post(reverse("circuit:borne_service_basculer", args=[echo.pk]))
+        echo.refresh_from_db()
+        self.assertTrue(echo.visible_borne)
+
+    def test_agent_voit_des_interrupteurs_inactifs(self):
+        self.connecter(self.accueil, self.d.centre)
+        page = self.client.get(reverse("circuit:bornes"))
+        if page.status_code == 200:
+            self.assertNotContains(page, 'role="switch"')

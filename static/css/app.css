@@ -892,3 +892,33 @@ body.ecran main { max-width: none; padding: 0; height: 100%; display: flex; flex
 /* Prochain patient au poste (28/11/2026) */
 .prochain-patient { font-weight: 600; color: var(--marine-900); display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; justify-content: center; }
 button:disabled, button[disabled] { opacity: .55; cursor: not-allowed; }
+
+/* Page Borne : un interrupteur par service (30/11/2026). */
+.liste-interrupteurs td { vertical-align: middle; }
+.liste-interrupteurs .col-interrupteur { width: 64px; }
+.interrupteur {
+  display: inline-block; position: relative; width: 44px; height: 24px; min-height: 0; padding: 0; margin: 0;
+  border: 0; border-radius: 12px; background: var(--bordure-forte); cursor: pointer; vertical-align: middle;
+  transition: background var(--transition); list-style: none;
+}
+.interrupteur::after {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); transition: left var(--transition);
+}
+.interrupteur.allume { background: var(--ok); }
+.interrupteur.allume::after { left: 23px; }
+.interrupteur:hover { filter: brightness(.95); }
+.interrupteur.inactif { cursor: default; opacity: .6; }
+.interrupteur::-webkit-details-marker { display: none; }
+details.allumage { margin: 0; border: 0; background: none; }
+details.allumage > summary.interrupteur { padding: 0; display: inline-block; }
+details.allumage > summary::after { content: ""; margin: 0; border: 0; transform: none;
+  position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .25); }
+details.allumage[open] > summary { background: var(--primaire); }
+details.allumage[open] > summary::after { left: 23px; transform: none; }
+details.allumage > :not(summary) { padding: 0; }
+.choix-allumage { margin-top: 8px; align-items: center; flex-wrap: wrap; gap: 8px; white-space: normal; min-width: 280px; }
+.lettre-borne { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 5px; margin-left: 4px;
+  border-radius: 6px; background: var(--primaire-clair); color: var(--primaire-texte); font-weight: 700; font-size: .8rem; }
+details.nouveau-service { margin-top: var(--espace-4); }

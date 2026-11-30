@@ -16,75 +16,96 @@
 <div class="encart">{% icone "info" %}<span><strong>Pour installer une borne :</strong> sur la tablette de la borne, connectez-vous, puis cliquez sur « Activer sur cet appareil ». La borne s'ouvre dans un nouvel onglet et reste activée, même après un redémarrage. Pour la sécurité, vous êtes ensuite déconnecté de cet appareil.</span></div>
 {% endif %}
 
-{# Une seule liste (30/11/2026) : chaque service de soins est à la borne ou atteint seulement par transfert. #}
+{# Un interrupteur par service (exemple B choisi le 30/11/2026) : allumé = le patient le choisit à la borne. #}
 <section class="carte">
-    <div class="carte-entete"><h2><span class="titre-icone">{% icone "services" %}</span>Services et borne</h2></div>
-    <p class="discret">Un service est soit à la borne (le patient le choisit : ticket avec sa lettre, M 001…, et passage d'abord par l'accueil), soit atteint seulement par transfert depuis un autre service.</p>
+    <div class="carte-entete"><h2><span class="titre-icone">{% icone "services" %}</span>Services à la borne</h2></div>
+    <p class="discret">Allumé : le patient choisit ce service à la borne (ticket avec sa lettre, passage d'abord par l'accueil). Éteint : le service n'est atteint que par transfert depuis un autre service.</p>
     <div class="tableau-defilant">
-    <table>
-        <thead><tr><th>Service</th><th>Lettre</th><th>Chemin du patient</th><th></th></tr></thead>
+    <table class="liste-interrupteurs">
         <tbody>
         {% for s in services_borne %}
         <tr>
-            <td><strong>{% icone s.parcours|icone_service %} {{ s.parcours.libelle_borne }}</strong>{% if s.parcours.soumis_quota %} <span class="etiquette">places limitées</span>{% endif %}</td>
-            <td><strong>{{ s.parcours.prefixe }}</strong></td>
-            <td>{% if s.circuit %}{{ s.circuit }}{% else %}<span class="etiquette attention">Chemin à choisir</span>
-                {% if peut_modifier %}
-                {# Terminer ici le bouton créé sans chemin, sans brouillon ni version (30/11/2026). #}
-                <form method="post" action="{% url 'circuit:borne_service_chemin' s.parcours.pk %}" class="ligne" style="margin-top:6px;align-items:center">
+            <td class="col-interrupteur">
+                {% if peut_modifier and s.circuit %}
+                <form method="post" action="{% url 'circuit:borne_service_basculer' s.parcours.pk %}">
                     {% csrf_token %}
-                    <span class="discret">Accueil →</span>
-                    <select name="service" aria-label="Service où va le patient" required style="width:auto;min-width:0">
-                        <option value="">Choisir le service…</option>
-                        {% for service in services_de_soins %}<option value="{{ service.pk }}" {% if service.pk == s.service_devine %}selected{% endif %}>{{ service.nom }}</option>{% endfor %}
-                    </select>
-                    {% if a_une_infirmerie %}<label class="case" style="margin:0"><input type="checkbox" name="par_infirmerie" value="1"> par l'infirmerie</label>{% endif %}
-                    <button class="petit principal">{% icone "check" %}Mettre à la borne</button>
+                    <button class="interrupteur{% if s.parcours.visible_borne %} allume{% endif %}" role="switch"
+                            aria-checked="{% if s.parcours.visible_borne %}true{% else %}false{% endif %}"
+                            title="{% if s.parcours.visible_borne %}Retirer de la borne{% else %}Remettre à la borne{% endif %}"
+                            aria-label="{{ s.parcours.libelle_borne }} à la borne"></button>
                 </form>
+                {% elif peut_modifier %}
+                {# Bouton sans chemin : on choisit où va le patient en l'allumant. #}
+                <details class="allumage">
+                    <summary class="interrupteur" role="switch" aria-checked="false" title="Mettre à la borne" aria-label="{{ s.parcours.libelle_borne }} à la borne"></summary>
+                    <form method="post" action="{% url 'circuit:borne_service_chemin' s.parcours.pk %}" class="ligne choix-allumage">
+                        {% csrf_token %}
+                        <span class="discret">Accueil →</span>
+                        <select name="service" aria-label="Service où va le patient" required style="width:auto;min-width:0">
+                            <option value="">Choisir le service…</option>
+                            {% for service in services_de_soins %}<option value="{{ service.pk }}" {% if service.pk == s.service_devine %}selected{% endif %}>{{ service.nom }}</option>{% endfor %}
+                        </select>
+                        {% if a_une_infirmerie %}<label class="case" style="margin:0"><input type="checkbox" name="par_infirmerie" value="1"> par l'infirmerie</label>{% endif %}
+                        <button class="petit principal">{% icone "check" %}Mettre à la borne</button>
+                    </form>
+                </details>
+                {% else %}
+                <span class="interrupteur{% if s.parcours.visible_borne and s.circuit %} allume{% endif %} inactif" aria-hidden="true"></span>
                 {% endif %}
-                {% endif %}
-                {% if s.bornes_sans %}<br><span class="etiquette attention">Pas affiché sur : {% for b in s.bornes_sans %}{{ b.libelle }}{% if not forloop.last %}, {% endif %}{% endfor %}</span>{% endif %}</td>
-            <td style="text-align:right">
+            </td>
+            <td><strong>{% icone s.parcours|icone_service %} {{ s.parcours.libelle_borne }}</strong> <span class="lettre-borne">{{ s.parcours.prefixe }}</span>{% if s.parcours.soumis_quota %} <span class="etiquette">places limitées</span>{% endif %}</td>
+            <td class="discret">
+                {% if not s.circuit %}Chemin à choisir : allumez pour le régler
+                {% elif s.parcours.visible_borne %}{{ s.circuit }}
+                {% else %}Retiré de la borne · {{ s.circuit }}{% endif %}
+                {% if s.bornes_sans %}<br><span class="etiquette attention">Pas affiché sur : {% for b in s.bornes_sans %}{{ b.libelle }}{% if not forloop.last %}, {% endif %}{% endfor %}</span>
                 {% if peut_modifier %}
-                {% if s.bornes_sans %}
-                {# Un clic pour l'afficher partout (30/11/2026). #}
                 <form method="post" action="{% url 'circuit:borne_service_partout' s.parcours.pk %}" style="display:inline">
-                    {% csrf_token %}<button class="petit principal">{% icone "check" %}Afficher sur toutes les bornes</button>
+                    {% csrf_token %}<button class="petit">Afficher sur toutes les bornes</button>
                 </form>
-                {% endif %}
-                <form method="post" action="{% url 'circuit:borne_service_basculer' s.parcours.pk %}" style="display:inline">
-                    {% csrf_token %}
-                    {% if s.parcours.visible_borne %}<button class="petit">{% icone "croix" %}Retirer de la borne</button>
-                    {% else %}<button class="petit principal">{% icone "check" %}Remettre à la borne</button>{% endif %}
-                </form>
-                {% elif not s.parcours.visible_borne %}<span class="etiquette">retiré</span>{% endif %}
+                {% endif %}{% endif %}
             </td>
         </tr>
         {% endfor %}
-        {# Services sans bouton : un état normal (transfert seulement), pas une anomalie. #}
+        {# Services sans bouton : éteints, atteints seulement par transfert. #}
         {% for service in services_sans_bouton %}
         <tr>
-            <td><strong>{{ service.nom }}</strong></td>
-            <td class="discret">—</td>
-            <td class="discret">Seulement par transfert (pas à la borne)</td>
-            <td style="text-align:right">
+            <td class="col-interrupteur">
                 {% if peut_modifier %}
-                <form method="post" action="{% url 'circuit:borne_service_ajouter' %}" class="ligne" style="justify-content:flex-end;align-items:center">
+                {% if a_une_infirmerie and service.code|upper != "INF" %}
+                <details class="allumage">
+                    <summary class="interrupteur" role="switch" aria-checked="false" title="Mettre à la borne" aria-label="{{ service.nom }} à la borne"></summary>
+                    <div class="ligne choix-allumage">
+                        <span class="discret">Le patient va :</span>
+                        <form method="post" action="{% url 'circuit:borne_service_ajouter' %}" style="display:inline">
+                            {% csrf_token %}<input type="hidden" name="nom" value="{{ service.nom }}">
+                            <button class="petit principal">Accueil → {{ service.nom }}</button>
+                        </form>
+                        <form method="post" action="{% url 'circuit:borne_service_ajouter' %}" style="display:inline">
+                            {% csrf_token %}<input type="hidden" name="nom" value="{{ service.nom }}"><input type="hidden" name="par_infirmerie" value="1">
+                            <button class="petit">Accueil → Infirmerie → {{ service.nom }}</button>
+                        </form>
+                    </div>
+                </details>
+                {% else %}
+                <form method="post" action="{% url 'circuit:borne_service_ajouter' %}">
                     {% csrf_token %}<input type="hidden" name="nom" value="{{ service.nom }}">
-                    {% if a_une_infirmerie and service.code|upper != "INF" %}<label class="case" style="margin:0"><input type="checkbox" name="par_infirmerie" value="1"> par l'infirmerie</label>{% endif %}
-                    <button class="petit">{% icone "check" %}Mettre à la borne</button>
+                    <button class="interrupteur" role="switch" aria-checked="false" title="Mettre à la borne" aria-label="{{ service.nom }} à la borne"></button>
                 </form>
                 {% endif %}
+                {% else %}<span class="interrupteur inactif" aria-hidden="true"></span>{% endif %}
             </td>
+            <td><strong>{% icone service|icone_service %} {{ service.nom }}</strong></td>
+            <td class="discret">Seulement par transfert</td>
         </tr>
         {% endfor %}
-        {% if not services_borne and not services_sans_bouton %}<tr><td colspan="4" class="vide">Aucun service de soins dans ce centre.</td></tr>{% endif %}
+        {% if not services_borne and not services_sans_bouton %}<tr><td colspan="3" class="vide">Aucun service de soins dans ce centre.</td></tr>{% endif %}
         </tbody>
     </table>
     </div>
     {% if peut_modifier %}
-    <div style="margin-top:var(--espace-4)">
-        <h3 class="ligne" style="margin:0 0 6px">{% icone "services" %}Nouveau service à la borne</h3>
+    <details class="nouveau-service">
+        <summary>{% icone "services" %}Nouveau service</summary>
         <form method="post" action="{% url 'circuit:borne_service_ajouter' %}" style="max-width:560px">
             {% csrf_token %}
             <label for="nouveau-service">Nom du service</label>
@@ -92,10 +113,10 @@
             <label for="nouvelle-lettre">Lettre des tickets <span class="discret">(facultatif : choisie automatiquement)</span></label>
             <input id="nouvelle-lettre" name="lettre" maxlength="1" pattern="[A-Za-z]" placeholder="ex. {{ lettre_exemple|default:'K' }}" style="width:90px;min-width:0;text-transform:uppercase">
             {% if a_une_infirmerie %}<label class="case"><input type="checkbox" name="par_infirmerie" value="1"> Le patient passe d'abord par l'infirmerie (constantes)</label>{% endif %}
-            <p class="discret">Chemin créé : Accueil → {% if a_une_infirmerie %}(Infirmerie →) {% endif %}nouveau service. Le service et sa file d'attente sont créés, et le bouton apparaît sur toutes les bornes ; ensuite, créez les comptes de ses agents dans l'onglet Comptes.</p>
+            <p class="discret">Le service et sa file d'attente sont créés, et il est allumé sur toutes les bornes. Ensuite, créez les comptes de ses agents (Gestion → Comptes).</p>
             <button class="principal">{% icone "check" %}Ajouter à la borne</button>
         </form>
-    </div>
+    </details>
     {% endif %}
 </section>
 
