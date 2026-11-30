@@ -55,7 +55,9 @@ class IsolationCentresTests(BaseVues):
     def test_centre_force_en_session_non_autorise_est_refuse(self):
         self.connecter(self.agent_b, self.d.centre)  # centre A forcé dans la session
         reponse = self.client.get(reverse("circuit:guichets"))
-        self.assertRedirects(reponse, reverse("centres:selection"), fetch_redirect_response=False)
+        # Toujours renvoyé au choix du centre ; la page demandée suit (28/11/2026).
+        self.assertRedirects(reponse, reverse("centres:selection") + "?next=%2Fcircuit%2Fservices%2F",
+                             fetch_redirect_response=False)
 
     def test_entree_d_un_autre_centre_refusee_dans_une_action(self):
         ticket_a = self.d.ticket("M")
