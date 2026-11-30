@@ -141,6 +141,29 @@ def ajouter_service_borne(centre, nom, lettre="", par_infirmerie=False, utilisat
         service.actif = True
         service.save()
 
+    return mettre_a_la_borne(service, lettre, par_infirmerie, utilisateur, accueil=accueil)
+
+
+def verifier_mise_a_la_borne(centre, nom):
+    """Raison pour laquelle « nom » ne peut pas recevoir un bouton à la borne, ou None."""
+    if not Service.objects.filter(centre=centre, est_accueil=True, actif=True).exists():
+        return "Ce centre n'a pas de service d'accueil actif."
+    if Parcours.objects.filter(centre=centre, libelle_borne__iexact=nom).exists():
+        return f"Un bouton « {nom} » existe déjà à la borne (page Borne)."
+    if not lettres_libres(centre):
+        return "Plus aucune lettre libre pour les tickets."
+    return None
+
+
+@transaction.atomic
+def mettre_a_la_borne(service, lettre="", par_infirmerie=False, utilisateur=None, accueil=None):
+    """
+    Bouton à la borne pour un service existant : parcours, lettre et chemin
+    Accueil → (Infirmerie →) service publiés d'un coup. Utilisé par la page
+    Borne et par la création d'un service dans l'administration (30/11/2026).
+    """
+    centre = service.centre
+    nom = service.nom
     lettre = (lettre or "").strip().upper() or lettre_proposee(centre, nom)
     if not lettre or lettre not in lettres_libres(centre):
         libres = ", ".join(lettres_libres(centre)[:8])
@@ -150,7 +173,7 @@ def ajouter_service_borne(centre, nom, lettre="", par_infirmerie=False, utilisat
     ordre_borne = (Parcours.objects.filter(centre=centre).aggregate(m=Max("ordre_affichage"))["m"] or 0) + 1
     parcours = Parcours(
         centre=centre, code=_code_libre(Parcours, centre, nom, 20), prefixe=lettre,
-        libelle_borne=nom, ordre_affichage=ordre_borne,
+        libelle_borne=nom[:Parcours._meta.get_field("libelle_borne").max_length], ordre_affichage=ordre_borne,
     )
     parcours.full_clean()
     parcours.save()

@@ -139,20 +139,94 @@ class FileAttenteInline(admin.TabularInline):
         return False
 
 
+class ServiceForm(forms.ModelForm):
+    # Chemin du patient décidé dès la création du service (30/11/2026) : sans
+    # cela, le service n'avait pas de bouton à la borne. Pas de choix par
+    # défaut : un service atteint seulement par transfert (ex. laboratoire)
+    # ne doit pas avoir de bouton. Les parcours de Trello (M, D, E, I) ne
+    # sont pas touchés : seul le nouveau service reçoit un chemin.
+    A_LA_BORNE = (
+        ("", "— Choisir —"),
+        ("oui", "Oui : Accueil → ce service"),
+        ("infirmerie", "Oui, en passant par l'infirmerie : Accueil → Infirmerie → ce service"),
+        ("non", "Non : seulement par transfert depuis un autre service"),
+    )
+    a_la_borne = forms.ChoiceField(
+        label="À la borne ?", choices=A_LA_BORNE, required=False,
+        help_text="Les patients peuvent-ils choisir ce service à la borne ? La lettre des tickets est choisie "
+                  "automatiquement (modifiable ensuite sur la page Borne).",
+    )
+
+    class Meta:
+        model = Service
+        fields = "__all__"
+
+    def clean(self):
+        donnees = super().clean()
+        if self.instance.pk or "a_la_borne" not in self.fields:
+            return donnees
+        if donnees.get("est_accueil") or donnees.get("est_pharmacie"):
+            donnees["a_la_borne"] = "non"   # jamais de bouton pour l'accueil ni la pharmacie
+            return donnees
+        choix = donnees.get("a_la_borne")
+        if not choix:
+            self.add_error("a_la_borne", "Indiquez si les patients peuvent choisir ce service à la borne.")
+        elif choix != "non":
+            from parcours.simple import verifier_mise_a_la_borne
+
+            centre, nom = donnees.get("centre"), " ".join((donnees.get("nom") or "").split())
+            if not donnees.get("actif"):
+                self.add_error("a_la_borne", "Un service désactivé ne peut pas être à la borne.")
+            elif centre is not None and nom:
+                raison = verifier_mise_a_la_borne(centre, nom)
+                if raison:
+                    self.add_error("a_la_borne", raison)
+        return donnees
+
+
 @admin.register(Service)
 class ServiceAdmin(CentreAdminMixin, admin.ModelAdmin):
     aide_liste = ("Services du centre (accueil, soins, pharmacie). « Suspendu » : le service ne reçoit plus de "
                   "nouveaux patients pour le moment. L'ordre est celui des tuiles de la page Services.")
     list_display = ("nom", "centre", "type_service", "ordre", "a_l_ecran", "nb_files", "etat")
     list_display_links = ("nom",)
+    form = ServiceForm
+
+    def get_fieldsets(self, request, obj=None):
+        fieldsets = super().get_fieldsets(request, obj)
+        if obj is not None:
+            return fieldsets
+        # À la création seulement : « À la borne ? » sous le nom (30/11/2026).
+        (titre, options), *reste = fieldsets
+        return ((titre, {**options, "fields": (*options["fields"], "a_la_borne")}), *reste)
+
+    def save_related(self, request, form, formsets, change):
+        super().save_related(request, form, formsets, change)   # files d'attente enregistrées d'abord
+        choix = form.cleaned_data.get("a_la_borne")
+        if change or choix not in ("oui", "infirmerie"):
+            return
+        from django.core.exceptions import ValidationError
+
+        from parcours.simple import circuit, mettre_a_la_borne
+
+        try:
+            parcours = mettre_a_la_borne(form.instance, par_infirmerie=choix == "infirmerie",
+                                         utilisateur=request.user)
+        except ValidationError as erreur:
+            form.instance._borne_erreur = " ".join(erreur.messages)
+        else:
+            form.instance._borne_parcours = parcours
+            form.instance._borne_circuit = circuit(parcours)
 
     def response_add(self, request, obj, post_url_continue=None):
-        # Un service créé ici n'a pas encore de bouton à la borne (30/11/2026).
-        if not obj.est_accueil and not obj.est_pharmacie:
-            messages.info(request, format_html(
-                'Pour que les patients puissent choisir « {} » à la borne, ouvrez la page '
-                '<a href="{}">Borne</a> et cliquez sur « Proposer à la borne ».',
-                obj.nom, reverse("circuit:bornes"),
+        parcours = getattr(obj, "_borne_parcours", None)
+        if parcours is not None:
+            messages.success(request, f"« {obj.nom} » est à la borne (lettre {parcours.prefixe}) : "
+                                      f"{obj._borne_circuit}.")
+        elif getattr(obj, "_borne_erreur", None):
+            messages.warning(request, format_html(
+                "« {} » n'a pas pu être mis à la borne : {} Ouvrez la page <a href=\"{}\">Borne</a> "
+                "et cliquez sur « Proposer à la borne ».", obj.nom, obj._borne_erreur, reverse("circuit:bornes"),
             ))
         return super().response_add(request, obj, post_url_continue)
 
