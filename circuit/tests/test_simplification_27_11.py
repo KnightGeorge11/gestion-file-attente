@@ -173,6 +173,30 @@ class AdministrationRangeeTests(BaseVues):
         liste = self.client.get(reverse("admin:parcours_parcours_changelist"))
         self.assertContains(liste, "Chemin du patient")
 
+    def test_bouton_retour_sur_toutes_les_pages(self):
+        # 30/11/2026 : « je ne peux pas faire retour sans le bouton précédent du navigateur ».
+        from django.contrib import admin as admin_django
+
+        self.client.force_login(Utilisateur.objects.create_superuser("plateforme", password="mot-de-passe-1"))
+        self.assertNotContains(self.client.get(reverse("admin:index")), 'class="bouton-retour-admin"')
+        vues = 0
+        for modele in admin_django.site._registry:
+            nom = f"admin:{modele._meta.app_label}_{modele._meta.model_name}"
+            liste = self.client.get(reverse(f"{nom}_changelist"))
+            if liste.status_code != 200:
+                continue
+            vues += 1
+            self.assertContains(liste, 'class="bouton-retour-admin"', msg_prefix=nom)
+            self.assertContains(liste, f'href="{reverse("admin:index")}"', msg_prefix=nom)
+            objet = modele.objects.first()
+            if objet is not None:
+                fiche = self.client.get(reverse(f"{nom}_change", args=[objet.pk]))
+                self.assertContains(fiche, 'class="bouton-retour-admin"', msg_prefix=nom)
+                self.assertContains(fiche, f'href="{reverse(f"{nom}_changelist")}"', msg_prefix=nom)
+        self.assertGreater(vues, 10)
+        section = self.client.get(reverse("admin:app_list", args=["centres"]))
+        self.assertContains(section, 'class="bouton-retour-admin"')
+
 
 class NavigationEtSalleTests(BaseVues):
     def test_fil_de_navigation(self):

@@ -16,3 +16,19 @@
 {% block userlinks %}<a href="{% url 'accueil' %}">Retour à l'application</a> / {{ block.super }}{% endblock %}
 
 {% block nav-global %}{% endblock %}
+
+{# Bouton « Retour » devant le fil de navigation, sur toutes les pages sauf l'accueil (30/11/2026). #}
+{% block nav-breadcrumbs %}<div class="barre-retour-admin">{% include "admin/_bouton_retour.html" %}{{ block.super }}</div>{% endblock %}
+
+{% block footer %}{{ block.super }}
+<script>
+// « Retour » = page précédente quand on vient de l'administration ; sinon le lien (liste ou accueil).
+document.addEventListener("click", function (e) {
+  var lien = e.target.closest("[data-retour-admin]");
+  if (!lien) { return; }
+  var memeSite = false;
+  try { memeSite = !!document.referrer && new URL(document.referrer).origin === location.origin; } catch (x) {}
+  if (memeSite && window.history.length > 1) { e.preventDefault(); window.history.back(); }
+});
+</script>
+{% endblock %}

@@ -1,0 +1,4 @@
+{% load interface admin_urls %}
+{# Bouton « Retour » sur toutes les pages de l'administration (30/11/2026) : page précédente ; à défaut, la liste ou l'accueil de l'administration. #}
+<a class="bouton-retour-admin" data-retour-admin
+   href="{% if opts and not cl %}{% url opts|admin_urlname:'changelist' %}{% else %}{% url 'admin:index' %}{% endif %}">{% icone "fleche-gauche" %}Retour</a>

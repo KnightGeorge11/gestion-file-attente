@@ -1,0 +1,3 @@
+{% extends "admin/app_index.html" %}
+{# Page d'une section (ex. « Centres ») : même bouton « Retour » que les autres pages (30/11/2026). #}
+{% block nav-breadcrumbs %}<div class="barre-retour-admin">{% include "admin/_bouton_retour.html" %}{{ block.super }}</div>{% endblock %}
