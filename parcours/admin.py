@@ -48,6 +48,18 @@ class ParcoursAdmin(CentreAdminMixin, admin.ModelAdmin):
     list_select_related = ("centre",)
     actions = ("creer_brouillon",)
 
+    def response_add(self, request, obj, post_url_continue=None):
+        # Un parcours créé ici n'a pas encore de chemin : il n'est pas à la borne (30/11/2026).
+        from django.urls import reverse
+        from django.utils.html import format_html
+
+        messages.warning(request, format_html(
+            "« {} » n'est pas encore à la borne : ouvrez la page <a href=\"{}\">Borne</a>, choisissez "
+            "le service où va le patient et cliquez sur « Mettre à la borne ».",
+            obj.libelle_borne, reverse("circuit:bornes"),
+        ))
+        return super().response_add(request, obj, post_url_continue)
+
     @admin.display(description="Chemin du patient")
     def chemin(self, obj):
         from .simple import circuit

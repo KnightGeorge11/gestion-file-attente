@@ -108,7 +108,7 @@ def bornes(request):
     for borne in liste:
         borne.services = [p.libelle_borne for p in borne.parcours_proposes().order_by("ordre_affichage")]
         # Choix des services proposés (décision du 24/11/2026).
-        choisis = {p.pk for p in borne.parcours.all()}
+        choisis = borne.choisis = {p.pk for p in borne.parcours.all()}
         borne.choix_services = [
             {"parcours": p, "coche": not choisis or p.pk in choisis}
             for p in borne.parcours_possibles().order_by("ordre_affichage", "libelle_borne")
@@ -117,19 +117,27 @@ def bornes(request):
     appareil = _borne_de_l_appareil(request)
     from centres.models import ImprimanteTicket
     from parcours.models import Parcours
-    from parcours.simple import circuit, lettre_proposee, service_infirmerie
+    from parcours.simple import bornes_sans, circuit, lettre_proposee, service_infirmerie, services_sans_bouton
 
-    # Services proposés à la borne, avec le chemin du patient (décision du 27/11/2026).
+    # Services proposés à la borne, avec le chemin du patient (décision du 27/11/2026),
+    # et les bornes qui ne les affichent pas (30/11/2026).
     services_borne = []
     for parcours in Parcours.objects.filter(centre=request.centre_actif, actif=True).order_by(
             "ordre_affichage", "libelle_borne"):
-        services_borne.append({"parcours": parcours, "circuit": circuit(parcours)})
+        services_borne.append({"parcours": parcours, "circuit": circuit(parcours),
+                               "bornes_sans": bornes_sans(parcours, liste),
+                               "service_devine": Service.objects.filter(
+                                   centre=request.centre_actif, actif=True,
+                                   nom__iexact=parcours.libelle_borne).values_list("pk", flat=True).first()})
     return render(request, "circuit/bornes.html", {
         "page": "bornes",
         "bornes": liste,
         "borne_de_l_appareil": next((b for b in liste if b.pk == appareil), None),
         "peut_modifier": a_droit(request.user, "centres.change_borne", request.centre_actif),
         "services_borne": services_borne,
+        "services_sans_bouton": services_sans_bouton(request.centre_actif),
+        "services_de_soins": Service.objects.filter(centre=request.centre_actif, actif=True, est_accueil=False,
+                                                    est_pharmacie=False).order_by("ordre", "nom"),
         "a_une_infirmerie": service_infirmerie(request.centre_actif) is not None,
         "lettre_exemple": lettre_proposee(request.centre_actif, "K"),
         "imprimantes": ImprimanteTicket.objects.filter(centre=request.centre_actif, actif=True).order_by("libelle"),
@@ -216,10 +224,51 @@ def borne_service_basculer(request, parcours_id):
     parcours.visible_borne = not parcours.visible_borne
     parcours.save(update_fields=["visible_borne", "date_modification"])
     if parcours.visible_borne:
+        from parcours.simple import proposer_sur_toutes_les_bornes
+
+        proposer_sur_toutes_les_bornes(parcours)
         messages.success(request, f"« {parcours.libelle_borne} » est de nouveau proposé à la borne.")
     else:
         messages.success(request, f"« {parcours.libelle_borne} » n'est plus proposé à la borne. "
                                   "Les patients déjà enregistrés continuent leur parcours.")
+    return redirect("circuit:bornes")
+
+
+@require_POST
+@centre_actif_requis
+def borne_service_chemin(request, parcours_id):
+    """Termine en un clic un bouton de la borne créé sans chemin (30/11/2026)."""
+    from django.core.exceptions import ValidationError
+
+    from parcours.models import Parcours
+    from parcours.simple import circuit, publier_chemin
+
+    _exiger_reglage_borne(request)
+    parcours = get_object_or_404(Parcours.objects.filter(centre=request.centre_actif, actif=True), pk=parcours_id)
+    service = Service.objects.filter(centre=request.centre_actif, pk=entier(request.POST.get("service"))).first()
+    if service is None:
+        messages.error(request, f"« {parcours.libelle_borne} » : choisissez le service où va le patient.")
+        return redirect("circuit:bornes")
+    try:
+        publier_chemin(parcours, service, request.POST.get("par_infirmerie") == "1", request.user)
+    except ValidationError as erreur:
+        messages.error(request, " ".join(erreur.messages))
+        return redirect("circuit:bornes")
+    messages.success(request, f"« {parcours.libelle_borne} » est maintenant à la borne : {circuit(parcours)}.")
+    return redirect("circuit:bornes")
+
+
+@require_POST
+@centre_actif_requis
+def borne_service_partout(request, parcours_id):
+    """Affiche un service sur toutes les bornes du centre, en un clic (30/11/2026)."""
+    from parcours.models import Parcours
+    from parcours.simple import proposer_sur_toutes_les_bornes
+
+    _exiger_reglage_borne(request)
+    parcours = get_object_or_404(Parcours.objects.filter(centre=request.centre_actif, actif=True), pk=parcours_id)
+    proposer_sur_toutes_les_bornes(parcours)
+    messages.success(request, f"« {parcours.libelle_borne} » est maintenant affiché sur toutes les bornes.")
     return redirect("circuit:bornes")
 
 

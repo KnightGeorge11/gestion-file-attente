@@ -121,6 +121,31 @@ class ServicesDeLaBorneTests(BaseVues):
         parcours.refresh_from_db()
         self.assertTrue(parcours.visible_borne)
 
+    def test_nouveau_service_visible_sur_une_borne_a_selection(self):
+        # 30/11/2026 : une borne réglée sur quelques services ne montrait pas
+        # le service ajouté après ce réglage.
+        borne = Borne.objects.create(centre=self.d.centre, code="B1", libelle="Tablette")
+        borne.parcours.set([self.d.parcours["M"]])
+        toutes = Borne.objects.create(centre=self.d.centre, code="B2", libelle="Entrée")
+        self.client.post(reverse("circuit:borne_service_ajouter"), {"nom": "Kinésithérapie"})
+        from parcours.models import Parcours
+
+        kine = Parcours.objects.get(centre=self.d.centre, libelle_borne="Kinésithérapie")
+        self.assertIn(kine, borne.parcours_proposes())
+        self.assertIn(self.d.parcours["M"], borne.parcours_proposes())
+        self.assertNotIn(self.d.parcours["D"], borne.parcours_proposes())   # le réglage est gardé
+        self.assertIn(kine, toutes.parcours_proposes())
+        self.assertFalse(toutes.parcours.exists())                         # reste « tous les services »
+
+    def test_service_remis_visible_sur_une_borne_a_selection(self):
+        parcours = self.d.parcours["E"]
+        url = reverse("circuit:borne_service_basculer", args=[parcours.pk])
+        self.client.post(url)
+        borne = Borne.objects.create(centre=self.d.centre, code="B1", libelle="Tablette")
+        borne.parcours.set([self.d.parcours["M"]])
+        self.client.post(url)
+        self.assertIn(parcours, borne.parcours_proposes())
+
     def test_ajouter_une_borne(self):
         self.client.post(reverse("circuit:borne_ajouter"), {"libelle": "Tablette entrée"})
         self.assertTrue(Borne.objects.filter(centre=self.d.centre, libelle="Tablette entrée").exists())
@@ -264,7 +289,7 @@ class ServiceNonPublieTests(BaseVues):
         self.assertIn(self.d.parcours["M"], borne.parcours_proposes())
         admin = self.d.agent("admin_c", "Administrateur de centre")
         self.connecter(admin, self.d.centre)
-        self.assertContains(self.client.get(reverse("circuit:bornes")), "chemin pas encore publié")
+        self.assertContains(self.client.get(reverse("circuit:bornes")), "Pas encore à la borne : où va le patient ?")
 
 
 class FormulairesAdministrationSimplesTests(BaseVues):

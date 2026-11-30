@@ -146,6 +146,16 @@ class ServiceAdmin(CentreAdminMixin, admin.ModelAdmin):
     list_display = ("nom", "centre", "type_service", "ordre", "a_l_ecran", "nb_files", "etat")
     list_display_links = ("nom",)
 
+    def response_add(self, request, obj, post_url_continue=None):
+        # Un service créé ici n'a pas encore de bouton à la borne (30/11/2026).
+        if not obj.est_accueil and not obj.est_pharmacie:
+            messages.info(request, format_html(
+                'Pour que les patients puissent choisir « {} » à la borne, ouvrez la page '
+                '<a href="{}">Borne</a> et cliquez sur « Proposer à la borne ».',
+                obj.nom, reverse("circuit:bornes"),
+            ))
+        return super().response_add(request, obj, post_url_continue)
+
     def get_queryset(self, request):
         from django.db.models import Count, Q
 

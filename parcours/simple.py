@@ -69,6 +69,46 @@ def circuit(parcours):
     return " → ".join(e.service.nom for e in version.etapes.select_related("service").order_by("ordre"))
 
 
+def proposer_sur_toutes_les_bornes(parcours):
+    """
+    Ajoute le service aux bornes du centre qui n'affichent qu'une sélection
+    de services (30/11/2026) : sinon un service ajouté après cette sélection
+    n'apparaissait sur aucune de ces bornes. Les bornes réglées sur « tous les
+    services » le proposent déjà.
+    """
+    from centres.models import Borne
+
+    for borne in Borne.objects.filter(centre_id=parcours.centre_id, parcours__isnull=False).distinct():
+        borne.parcours.add(parcours)
+
+
+def bornes_sans(parcours, bornes):
+    """Bornes en service qui n'affichent pas ce service (réglées sur une sélection sans lui)."""
+    if not parcours.actif or not parcours.visible_borne:
+        return []
+    return [b for b in bornes if b.actif and b.choisis and parcours.pk not in b.choisis]
+
+
+def services_sans_bouton(centre):
+    """
+    Services du centre sans bouton à la borne (30/11/2026) : par exemple créés
+    dans l'administration. Ils n'apparaissent pas à la borne tant qu'aucun
+    chemin ne mène à eux ; la page Borne les propose en un clic.
+    """
+    from parcours.models import ParcoursVersion
+
+    servis = set()
+    for version in ParcoursVersion.objects.filter(
+            parcours__centre=centre, parcours__actif=True, statut="PUBLIEE").prefetch_related("etapes"):
+        etapes = sorted(version.etapes.all(), key=lambda e: e.ordre)
+        if etapes:
+            servis.add(etapes[-1].service_id)
+    return list(
+        Service.objects.filter(centre=centre, actif=True, est_accueil=False, est_pharmacie=False)
+        .exclude(pk__in=servis).order_by("ordre", "nom")
+    )
+
+
 @transaction.atomic
 def ajouter_service_borne(centre, nom, lettre="", par_infirmerie=False, utilisateur=None):
     """Crée (ou reprend) le service, son parcours et la version publiée. Retourne le parcours."""
@@ -86,6 +126,7 @@ def ajouter_service_borne(centre, nom, lettre="", par_infirmerie=False, utilisat
         # Service retiré autrefois : on le remet tel qu'il était.
         existant.actif = existant.visible_borne = True
         existant.save(update_fields=["actif", "visible_borne", "date_modification"])
+        proposer_sur_toutes_les_bornes(existant)
         return existant
 
     service = Service.objects.filter(centre=centre, nom__iexact=nom).first()
@@ -102,7 +143,9 @@ def ajouter_service_borne(centre, nom, lettre="", par_infirmerie=False, utilisat
 
     lettre = (lettre or "").strip().upper() or lettre_proposee(centre, nom)
     if not lettre or lettre not in lettres_libres(centre):
-        raise ValidationError(f"La lettre « {lettre} » est déjà utilisée par un autre service de la borne.")
+        libres = ", ".join(lettres_libres(centre)[:8])
+        raise ValidationError(f"La lettre « {lettre} » est déjà utilisée par un autre service de la borne."
+                              + (f" Lettres libres : {libres}… ou laissez la case vide." if libres else ""))
 
     ordre_borne = (Parcours.objects.filter(centre=centre).aggregate(m=Max("ordre_affichage"))["m"] or 0) + 1
     parcours = Parcours(
@@ -112,13 +155,32 @@ def ajouter_service_borne(centre, nom, lettre="", par_infirmerie=False, utilisat
     parcours.full_clean()
     parcours.save()
 
+    publier_chemin(parcours, service, par_infirmerie, utilisateur, accueil=accueil)
+    return parcours
+
+
+@transaction.atomic
+def publier_chemin(parcours, service, par_infirmerie=False, utilisateur=None, accueil=None):
+    """
+    Chemin du patient Accueil → (Infirmerie →) service, publié d'un coup
+    (30/11/2026) : un parcours créé dans l'administration restait absent de
+    la borne tant que ce chemin n'était pas fait en plusieurs étapes.
+    """
+    centre = parcours.centre
+    accueil = accueil or Service.objects.filter(centre=centre, est_accueil=True, actif=True).first()
+    if accueil is None:
+        raise ValidationError("Ce centre n'a pas de service d'accueil actif.")
+    if service.centre_id != centre.pk or not service.actif or service.est_accueil or service.est_pharmacie:
+        raise ValidationError("Choisissez un service de soins de ce centre.")
     etapes = [accueil]
     infirmerie = service_infirmerie(centre) if par_infirmerie else None
     if infirmerie is not None and infirmerie.pk != service.pk:
         etapes.append(infirmerie)
     etapes.append(service)
     version = parcours.creer_brouillon()
+    version.etapes.all().delete()   # brouillon éventuel commencé dans l'administration
     for ordre, etape in enumerate(etapes, start=1):
         EtapeParcours.objects.create(version=version, ordre=ordre, service=etape, file=etape.file_par_defaut())
     version.publier(utilisateur)
-    return parcours
+    proposer_sur_toutes_les_bornes(parcours)
+    return version
