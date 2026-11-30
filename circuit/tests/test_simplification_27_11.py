@@ -197,6 +197,29 @@ class AdministrationRangeeTests(BaseVues):
         section = self.client.get(reverse("admin:app_list", args=["centres"]))
         self.assertContains(section, 'class="bouton-retour-admin"')
 
+    def test_boutons_modifier_supprimer_sur_chaque_ligne(self):
+        # 30/11/2026 : « facilite la modif et suppression dans toutes les pages ».
+        from django.contrib import admin as admin_django
+
+        self.client.force_login(Utilisateur.objects.create_superuser("plateforme", password="mot-de-passe-1"))
+        files = self.client.get(reverse("admin:centres_fileattente_changelist"))
+        fichier = self.d.svc["MED"].file_par_defaut()
+        self.assertContains(files, f'href="{reverse("admin:centres_fileattente_change", args=[fichier.pk])}">Modifier</a>')
+        self.assertContains(files, f'href="{reverse("admin:centres_fileattente_delete", args=[fichier.pk])}">Supprimer</a>')
+        # L'historique reste en lecture seule : « Voir » seulement.
+        ticket = self.d.ticket("M")
+        tickets = self.client.get(reverse("admin:circuit_ticket_changelist"))
+        self.assertContains(tickets, f'href="{reverse("admin:circuit_ticket_change", args=[ticket.pk])}">Voir</a>')
+        self.assertNotContains(tickets, ">Supprimer</a>")
+        self.assertNotContains(tickets, ">Modifier</a>")
+        # Toutes les listes s'ouvrent avec la colonne « Actions ».
+        for modele in admin_django.site._registry:
+            nom = f"admin:{modele._meta.app_label}_{modele._meta.model_name}_changelist"
+            reponse = self.client.get(reverse(nom))
+            self.assertIn(reponse.status_code, (200, 403), nom)
+            if reponse.status_code == 200 and modele.objects.exists():
+                self.assertContains(reponse, "column-actions", msg_prefix=nom)
+
 
 class NavigationEtSalleTests(BaseVues):
     def test_fil_de_navigation(self):

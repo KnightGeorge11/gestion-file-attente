@@ -16,6 +16,10 @@ class CoreConfig(AppConfig):
         admin.site.has_permission = lambda request: acces_administration(request)
         # Pas de menu latéral listant les 24 modules (27/11/2026) : l'accueil est rangé par tâche.
         admin.site.enable_nav_sidebar = False
+        # Boutons « Modifier » / « Supprimer » sur chaque ligne des listes (30/11/2026).
+        from .admin_lignes import installer
+
+        installer(admin.site)
 
 
 def acces_administration(request):

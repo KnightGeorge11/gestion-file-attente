@@ -72,6 +72,18 @@ div.breadcrumbs { padding: 10px 28px; font-size: .85rem; }
 }
 .bouton-retour-admin:link, .bouton-retour-admin:visited { color: #fff; }
 .bouton-retour-admin:hover { background: rgba(255, 255, 255, .14); color: #fff; text-decoration: none; }
+/* Boutons sur chaque ligne des listes (30/11/2026). */
+#result_list td.field-actions, #result_list th.column-actions {
+  text-align: right; white-space: nowrap; position: sticky; right: 0; z-index: 1;
+  background: var(--body-bg); box-shadow: -8px 0 8px -8px rgba(0, 0, 0, .18);
+}
+a.action-ligne {
+  display: inline-block; font-size: .8rem; font-weight: 600; padding: 3px 10px; border-radius: 7px;
+  border: 1px solid var(--hairline-color); color: var(--link-fg); background: var(--body-bg);
+}
+a.action-ligne:hover { background: var(--darkened-bg); text-decoration: none; }
+a.action-ligne.supprimer { color: #b42318; border-color: rgba(180, 35, 24, .35); }
+a.action-ligne.supprimer:hover { background: rgba(180, 35, 24, .08); }
 #content { padding: 24px 28px; }
 #content h1 { font-weight: 700; letter-spacing: -.02em; color: var(--body-fg); }
 
