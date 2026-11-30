@@ -7,7 +7,7 @@
     <div>
       <p class="surtitre">Administration</p>
       <h1>Bonjour {{ user.get_full_name|default:user.username }}</h1>
-      <p>Le plus courant se fait aussi dans l'application, plus simplement : onglets Comptes, Borne et Écran. Ici : les réglages complets.</p>
+      <p>Le plus courant se fait aussi dans l'application, plus simplement : menu Gestion (Borne, Comptes, Réglages). Ici : les réglages complets et les tickets.</p>
     </div>
     <div class="accueil-admin-liens">
       <a class="lien-clair" href="{% url 'accueil' %}">{% icone "fleche-gauche" %}Retour à l'application</a>
@@ -20,7 +20,7 @@
     </div>
   </section>
 
-  {# Rangé par tâche (27/11/2026) : le plus courant d'abord, l'historique replié. #}
+  {# Rangé par question (30/11/2026) : les tickets d'abord, l'historique technique replié. #}
   {% sections_admin app_list as sections %}
   {% for section in sections %}
   {% if section.replie %}<details class="section-admin-repliee"><summary class="titre-section-admin">{{ section.titre }} <span>· {{ section.aide }}</span></summary>

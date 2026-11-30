@@ -160,9 +160,15 @@ class AdministrationRangeeTests(BaseVues):
         plateforme = Utilisateur.objects.create_superuser("plateforme", password="mot-de-passe-1")
         self.client.force_login(plateforme)
         page = self.client.get(reverse("admin:index"))
-        self.assertContains(page, "Le plus courant")
-        self.assertContains(page, "Services de la borne")
-        self.assertContains(page, "Consultation et historique")
+        contenu = page.content.decode()
+        # Rangé par question (30/11/2026) : les tickets en premier, plus repliés.
+        self.assertLess(contenu.index("Aujourd&#x27;hui"), contenu.index("Personnel"))
+        self.assertLess(contenu.index(reverse("admin:circuit_ticket_changelist")),
+                        contenu.index("Historique technique"))
+        self.assertContains(page, "Parcours")
+        self.assertNotContains(page, "Services de la borne")
+        self.assertNotContains(page, "onglets")
+        self.assertContains(page, "Historique technique")
         self.assertNotContains(page, 'id="nav-sidebar"')
         liste = self.client.get(reverse("admin:parcours_parcours_changelist"))
         self.assertContains(liste, "Chemin du patient")

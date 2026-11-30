@@ -74,27 +74,37 @@ def icone_service(objet):
     return "service"
 
 
-# Accueil de l'administration rangé par tâche (décision du 27/11/2026 : « trop
-# de choses, on s'y perd »). (nom du modèle, libellé simple, à quoi ça sert, icône)
+# Accueil de l'administration rangé par question (exemple A choisi le
+# 30/11/2026 : « c'est le bazar », les tickets étaient cachés dans
+# l'historique replié). (nom du modèle, libellé simple, à quoi ça sert, icône)
 SECTIONS_ADMIN = (
-    ("Le plus courant", "Aussi faisable dans l'application : onglets Comptes, Borne et Écran.", (
-        ("Utilisateur", "Comptes du personnel", "Créer, modifier, désactiver un compte", "groupe"),
+    ("Aujourd'hui", "Que se passe-t-il ? Consultation seulement.", (
+        ("Ticket", "Tickets", "Numéro, statut et passages de chaque patient", "tickets"),
+        ("Appel", "Appels", "Qui a appelé quel ticket, et quand", "appel"),
+        ("DemandeAutre", "Demandes « Autre »", "Demandes à l'accueil et au médecin en chef", "autre"),
+    )),
+    ("Personnel", "Qui travaille, et où ?", (
+        ("Utilisateur", "Comptes", "Créer, modifier, désactiver un compte", "groupe"),
+        ("AffectationUtilisateur", "Centres et services des comptes", "Où travaille chaque compte (avancé)",
+         "utilisateur"),
+        ("Group", "Rôles et droits", "Ce que chaque rôle peut faire (avancé)", "bouclier"),
+    )),
+    ("Borne", "Que peut choisir le patient ?", (
+        ("Parcours", "Parcours", "Bouton de la borne, lettre du ticket et chemin du patient", "transfert"),
         ("Borne", "Bornes", "Tablettes où les patients prennent leur ticket", "tickets"),
-        ("Parcours", "Services de la borne", "Boutons de la borne et chemin du patient", "transfert"),
+        ("QuotaParcours", "Places du dentiste", "Nombre de places par matinée / après-midi", "calendrier"),
+        ("MotifDemande", "Motifs « Autre »", "Rendez-vous, cotisation, direction…", "message"),
+    )),
+    ("Centre", "Réglé une fois, à l'installation.", (
+        ("Centre", "Centres", "Nom, horaires de clôture, fonctionnement", "centre"),
+        ("Service", "Services", "Accueil, soins, pharmacie ; horaires d'ouverture", "services"),
+        ("FileAttente", "Files d'attente des services", "Absences, délais, agents en parallèle (avancé)",
+         "sablier"),
         ("EcranAffichage", "Écrans de la salle", "Ce que chaque TV affiche", "ecran"),
         ("ImprimanteTicket", "Imprimantes", "Imprimantes de tickets des bornes", "imprimante"),
     )),
-    ("Réglages du centre", "À régler une fois, à l'installation d'un centre.", (
-        ("Centre", "Centres", "Nom, horaires de clôture, fonctionnement", "centre"),
-        ("Service", "Services", "Accueil, soins, pharmacie ; horaires d'ouverture", "services"),
-        ("FileAttente", "Files d'attente", "Absences, délais, agents en parallèle", "sablier"),
-        ("QuotaParcours", "Places du dentiste", "Nombre de places par matinée / après-midi", "calendrier"),
-        ("MotifDemande", "Motifs « Autre »", "Rendez-vous, cotisation, direction…", "message"),
-        ("AffectationUtilisateur", "Rôles des comptes par centre", "Détail des affectations (avancé)", "utilisateur"),
-        ("Group", "Rôles et droits", "Ce que chaque rôle peut faire (avancé)", "bouclier"),
-    )),
 )
-SECTION_HISTORIQUE = ("Consultation et historique", "Enregistré automatiquement : rien à saisir ici.")
+SECTION_HISTORIQUE = ("Historique technique", "Enregistré automatiquement : rien à saisir ici.")
 
 
 @register.simple_tag
