@@ -154,7 +154,8 @@ class InfirmerieEnRelaisDeLAccueilTests(BaseVues):
         marquer_present(self.accueil, self.d.centre)
         self.connecter(self.infirmier, self.d.centre)
         self.assertNotContains(self.client.get(reverse("circuit:guichets")), "Aucun agent d'accueil n'est connecté")
-        self.assertEqual(self.client.get(reverse("circuit:guichet", args=[self.d.svc["ACC"].pk])).status_code, 403)
+        self.assertRedirects(self.client.get(reverse("circuit:guichet", args=[self.d.svc["ACC"].pk])),
+                             reverse("accueil"), fetch_redirect_response=False)
         self.assertEqual(self.client.get(reverse("circuit:demandes")).status_code, 403)
 
 

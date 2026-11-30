@@ -138,7 +138,8 @@ class MoteurTests(BaseVues):
         self.client.post(reverse("circuit:guichet_action", args=[acc, "terminer"]), {"entree": entree.pk})
         self.assertEqual(self.d.entree(ticket).file.service.code, "INF")    # validé et orienté
         # Ticket terminé : le relais s'arrête.
-        self.assertEqual(self.client.get(reverse("circuit:guichet", args=[acc])).status_code, 403)
+        self.assertRedirects(self.client.get(reverse("circuit:guichet", args=[acc])), reverse("accueil"),
+                             fetch_redirect_response=False)
 
     def test_demandes_nouvelles_avant_les_cloturees(self):
         from circuit.models import DemandeAutre, Ticket

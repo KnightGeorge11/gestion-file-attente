@@ -92,6 +92,10 @@ class PermissionsTests(BaseVues):
     def test_service_hors_portee_interdit(self):
         self.connecter(self.medecin, self.d.centre)
         reponse = self.client.get(reverse("circuit:guichet", args=[self.d.svc["ACC"].pk]))
+        # Pas d'accès : retour à ses services, sans rien montrer du service (30/11/2026).
+        self.assertRedirects(reponse, reverse("accueil"), fetch_redirect_response=False)
+        # Les actions restent refusées.
+        reponse = self.client.post(reverse("circuit:guichet_action", args=[self.d.svc["ACC"].pk, "appeler"]))
         self.assertEqual(reponse.status_code, 403)
 
     def test_pharmacie_ne_peut_pas_transferer(self):

@@ -784,9 +784,16 @@ def _contexte_guichet(request, service, file):
 
 @centre_actif_requis
 def guichet(request, service_id):
+    # Service qui n'est pas le sien (30/11/2026) : adresse restée d'une autre
+    # session, ancien favori, relais de l'accueil terminé… Au lieu d'une page
+    # d'erreur (ou d'un « Action non autorisée » après la salle ou le choix du
+    # centre), retour à l'accueil, qui mène à ses services. Rien n'est montré.
+    service = get_object_or_404(Service.objects.filter(centre=request.centre_actif, actif=True), pk=service_id)
+    if not utilisateur_peut_acceder_service(request.user, request.centre_actif, service):
+        messages.warning(request, f"« {service.nom} » n'est pas l'un de vos services : voici les vôtres.")
+        return redirect("accueil")
     if _salle_a_indiquer(request):
         return _vers_ma_salle(request)
-    service = _service_autorise(request, service_id)
     file, files = _file_du_service(request, service)
     contexte = _contexte_guichet(request, service, file)
     contexte["files"] = files.annotate(
