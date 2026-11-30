@@ -165,6 +165,14 @@ class ServiceForm(forms.ModelForm):
         donnees = super().clean()
         if self.instance.pk or "a_la_borne" not in self.fields:
             return donnees
+        from parcours.simple import service_du_nom
+
+        # « Medecin » alors que « Médecin » existe : doublon refusé (30/11/2026).
+        if donnees.get("centre") is not None and donnees.get("nom"):
+            autre = service_du_nom(donnees["centre"], donnees["nom"])
+            if autre is not None:
+                self.add_error("nom", f"Le service « {autre.nom} » existe déjà dans ce centre.")
+                return donnees
         if donnees.get("est_accueil") or donnees.get("est_pharmacie"):
             donnees["a_la_borne"] = "non"   # jamais de bouton pour l'accueil ni la pharmacie
             return donnees

@@ -73,7 +73,7 @@ class ServiceALaBorneTests(BaseVues):
     def test_bouton_deja_existant_refuse(self):
         libelle = self.d.parcours["M"].libelle_borne
         reponse = self.creer(libelle, "oui", code="ZZZ")
-        self.assertContains(reponse, "existe déjà à la borne")
+        self.assertContains(reponse, "existe déjà")
         self.assertEqual(Service.objects.filter(centre=self.d.centre, code="ZZZ").count(), 0)
 
     def test_service_desactive_refuse(self):
@@ -85,3 +85,9 @@ class ServiceALaBorneTests(BaseVues):
         self.creer("Kinésithérapie", "oui")
         self.assertFalse(EtapeParcours.objects.filter(version__parcours__centre=self.d.centre,
                                                       service__est_pharmacie=True).exists())
+
+    def test_doublon_sans_accent_refuse(self):
+        nom = self.d.svc["MED"].nom
+        reponse = self.creer(nom.replace("é", "e").lower(), "non", code="ZZY")
+        self.assertContains(reponse, "existe déjà dans ce centre")
+        self.assertFalse(Service.objects.filter(centre=self.d.centre, code="ZZY").exists())

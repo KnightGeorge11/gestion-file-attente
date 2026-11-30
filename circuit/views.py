@@ -117,7 +117,9 @@ def bornes(request):
     appareil = _borne_de_l_appareil(request)
     from centres.models import ImprimanteTicket
     from parcours.models import Parcours
-    from parcours.simple import bornes_sans, circuit, lettre_proposee, service_infirmerie, services_sans_bouton
+    from parcours.simple import (
+        bornes_sans, circuit, lettre_proposee, service_du_nom, service_infirmerie, services_sans_bouton,
+    )
 
     # Services proposés à la borne, avec le chemin du patient (décision du 27/11/2026),
     # et les bornes qui ne les affichent pas (30/11/2026).
@@ -126,9 +128,8 @@ def bornes(request):
             "ordre_affichage", "libelle_borne"):
         services_borne.append({"parcours": parcours, "circuit": circuit(parcours),
                                "bornes_sans": bornes_sans(parcours, liste),
-                               "service_devine": Service.objects.filter(
-                                   centre=request.centre_actif, actif=True,
-                                   nom__iexact=parcours.libelle_borne).values_list("pk", flat=True).first()})
+                               "service_devine": getattr(service_du_nom(request.centre_actif,
+                                                                        parcours.libelle_borne), "pk", None)})
     return render(request, "circuit/bornes.html", {
         "page": "bornes",
         "bornes": liste,

@@ -45,6 +45,53 @@ def lettre_proposee(centre, nom):
     return libres[0] if libres else None
 
 
+def meme_nom(a, b):
+    """« Médecin » = « medecin » = « MEDECIN » : accents et majuscules ignorés (30/11/2026)."""
+    return bool(_ascii_majuscules(a)) and _ascii_majuscules(a) == _ascii_majuscules(b)
+
+
+def service_du_nom(centre, nom):
+    """Service du centre portant ce nom, accents et majuscules ignorés."""
+    return next((s for s in Service.objects.filter(centre=centre).order_by("-actif", "pk") if meme_nom(s.nom, nom)),
+                None)
+
+
+def parcours_du_nom(centre, nom):
+    """Bouton de la borne portant ce nom, accents et majuscules ignorés."""
+    return next((p for p in Parcours.objects.filter(centre=centre).order_by("-actif", "pk")
+                 if meme_nom(p.libelle_borne, nom)), None)
+
+
+def file_pour_le_chemin(service):
+    """
+    File d'attente du service pour une étape du chemin (30/11/2026). Un
+    service dont la file principale a été supprimée ou décochée faisait
+    échouer « Mettre à la borne » (erreur serveur) : on reprend sa première
+    file en service comme file principale, ou on la recrée.
+    """
+    from centres.models import FileAttente
+
+    file = service.file_par_defaut()
+    if file is not None:
+        return file
+    file = service.files.filter(actif=True).order_by("pk").first()
+    if file is not None:
+        FileAttente.objects.filter(pk=file.pk).update(par_defaut=True)
+        file.par_defaut = True
+        return file
+    return FileAttente.objects.create(centre_id=service.centre_id, service=service,
+                                      code=_code_libre_file(service), nom=service.nom, par_defaut=True)
+
+
+def _code_libre_file(service):
+    base = (_ascii_majuscules(service.code) or "F")[:20]
+    code, rang = base, 1
+    while service.files.filter(code=code).exists():
+        rang += 1
+        code = f"{base[:20 - len(str(rang))]}{rang}"
+    return code
+
+
 def _code_libre(modele, centre, base, longueur):
     base = (_ascii_majuscules(base) or "SRV")[:longueur]
     code, rang = base, 1
@@ -119,7 +166,7 @@ def ajouter_service_borne(centre, nom, lettre="", par_infirmerie=False, utilisat
     if accueil is None:
         raise ValidationError("Ce centre n'a pas de service d'accueil actif.")
 
-    existant = Parcours.objects.filter(centre=centre, libelle_borne__iexact=nom).first()
+    existant = parcours_du_nom(centre, nom)
     if existant is not None:
         if existant.actif and existant.visible_borne:
             raise ValidationError(f"« {nom} » est déjà proposé à la borne.")
@@ -129,7 +176,7 @@ def ajouter_service_borne(centre, nom, lettre="", par_infirmerie=False, utilisat
         proposer_sur_toutes_les_bornes(existant)
         return existant
 
-    service = Service.objects.filter(centre=centre, nom__iexact=nom).first()
+    service = service_du_nom(centre, nom)   # « Medecin » reprend « Médecin », sans doublon
     if service is not None and (service.est_accueil or service.est_pharmacie):
         raise ValidationError("L'accueil et la pharmacie ne se choisissent pas à la borne.")
     if service is None:
@@ -148,7 +195,7 @@ def verifier_mise_a_la_borne(centre, nom):
     """Raison pour laquelle « nom » ne peut pas recevoir un bouton à la borne, ou None."""
     if not Service.objects.filter(centre=centre, est_accueil=True, actif=True).exists():
         return "Ce centre n'a pas de service d'accueil actif."
-    if Parcours.objects.filter(centre=centre, libelle_borne__iexact=nom).exists():
+    if parcours_du_nom(centre, nom) is not None:
         return f"Un bouton « {nom} » existe déjà à la borne (page Borne)."
     if not lettres_libres(centre):
         return "Plus aucune lettre libre pour les tickets."
@@ -203,7 +250,7 @@ def publier_chemin(parcours, service, par_infirmerie=False, utilisateur=None, ac
     version = parcours.creer_brouillon()
     version.etapes.all().delete()   # brouillon éventuel commencé dans l'administration
     for ordre, etape in enumerate(etapes, start=1):
-        EtapeParcours.objects.create(version=version, ordre=ordre, service=etape, file=etape.file_par_defaut())
+        EtapeParcours.objects.create(version=version, ordre=ordre, service=etape, file=file_pour_le_chemin(etape))
     version.publier(utilisateur)
     proposer_sur_toutes_les_bornes(parcours)
     return version

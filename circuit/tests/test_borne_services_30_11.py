@@ -109,3 +109,41 @@ class BorneServicesTests(BaseVues):
         self.connecter(self.accueil, self.d.centre)
         reponse = self.client.post(reverse("circuit:borne_service_partout", args=[self.d.parcours["M"].pk]))
         self.assertEqual(reponse.status_code, 403)
+
+
+class ErreursBazaryTests(BaseVues):
+    """30/11/2026 (mediflow, centre BAZARY BE) : doublon « Medecin »/« Médecin » et erreur serveur."""
+
+    def setUp(self):
+        super().setUp()
+        self.connecter(self.d.agent("admin_c", "Administrateur de centre"), self.d.centre)
+
+    def test_service_sans_file_principale_mis_a_la_borne_sans_erreur(self):
+        kine = Service.objects.create(centre=self.d.centre, code="KIN", nom="Kiné", ordre=50)
+        kine.files.update(par_defaut=False)
+        reponse = self.client.post(reverse("circuit:borne_service_ajouter"), {"nom": "Kiné"}, follow=True)
+        self.assertEqual(reponse.status_code, 200)
+        self.assertContains(reponse, "est proposé à la borne")
+        self.assertIsNotNone(kine.file_par_defaut())
+
+    def test_service_sans_aucune_file(self):
+        kine = Service.objects.create(centre=self.d.centre, code="KIN", nom="Kiné", ordre=50)
+        kine.files.all().delete()
+        self.client.post(reverse("circuit:borne_service_ajouter"), {"nom": "Kiné"})
+        self.assertIsNotNone(Parcours.objects.get(centre=self.d.centre, libelle_borne="Kiné").version_publiee())
+
+    def test_nom_sans_accent_reprend_le_service_existant(self):
+        Service.objects.create(centre=self.d.centre, code="ECO", nom="Échographie 3D", ordre=50)
+        avant = Service.objects.filter(centre=self.d.centre).count()
+        self.client.post(reverse("circuit:borne_service_ajouter"), {"nom": "echographie 3d"})
+        self.assertEqual(Service.objects.filter(centre=self.d.centre).count(), avant)
+        parcours = Parcours.objects.get(centre=self.d.centre, libelle_borne="Échographie 3D")
+        self.assertTrue(parcours.version_publiee().etapes.filter(service__nom="Échographie 3D").exists())
+
+    def test_bouton_existant_sans_accent_non_double(self):
+        libelle = self.d.parcours["M"].libelle_borne
+        sans_accent = libelle.replace("é", "e").upper()
+        avant = Parcours.objects.filter(centre=self.d.centre).count()
+        reponse = self.client.post(reverse("circuit:borne_service_ajouter"), {"nom": sans_accent}, follow=True)
+        self.assertContains(reponse, "déjà proposé à la borne")
+        self.assertEqual(Parcours.objects.filter(centre=self.d.centre).count(), avant)
