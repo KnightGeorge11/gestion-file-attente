@@ -289,7 +289,7 @@ class ServiceNonPublieTests(BaseVues):
         self.assertIn(self.d.parcours["M"], borne.parcours_proposes())
         admin = self.d.agent("admin_c", "Administrateur de centre")
         self.connecter(admin, self.d.centre)
-        self.assertContains(self.client.get(reverse("circuit:bornes")), "Pas encore à la borne : où va le patient ?")
+        self.assertContains(self.client.get(reverse("circuit:bornes")), "Chemin à choisir")
 
 
 class FormulairesAdministrationSimplesTests(BaseVues):

@@ -16,19 +16,19 @@
 <div class="encart">{% icone "info" %}<span><strong>Pour installer une borne :</strong> sur la tablette de la borne, connectez-vous, puis cliquez sur « Activer sur cet appareil ». La borne s'ouvre dans un nouvel onglet et reste activée, même après un redémarrage. Pour la sécurité, vous êtes ensuite déconnecté de cet appareil.</span></div>
 {% endif %}
 
-{# Services de la borne en une page (décision du 27/11/2026) : plus besoin des parcours de l'administration. #}
+{# Une seule liste (30/11/2026) : chaque service de soins est à la borne ou atteint seulement par transfert. #}
 <section class="carte">
-    <div class="carte-entete"><h2><span class="titre-icone">{% icone "services" %}</span>Services proposés à la borne</h2><span class="etiquette">{{ services_borne|length }}</span></div>
-    <p class="discret">Chaque bouton de la borne donne un ticket avec sa lettre (M 001…) et un chemin : le patient passe d'abord par l'accueil, puis par les services indiqués.</p>
+    <div class="carte-entete"><h2><span class="titre-icone">{% icone "services" %}</span>Services et borne</h2></div>
+    <p class="discret">Un service est soit à la borne (le patient le choisit : ticket avec sa lettre, M 001…, et passage d'abord par l'accueil), soit atteint seulement par transfert depuis un autre service.</p>
     <div class="tableau-defilant">
     <table>
-        <thead><tr><th>À la borne</th><th>Lettre</th><th>Chemin du patient</th><th></th></tr></thead>
+        <thead><tr><th>Service</th><th>Lettre</th><th>Chemin du patient</th><th></th></tr></thead>
         <tbody>
         {% for s in services_borne %}
         <tr>
             <td><strong>{% icone s.parcours|icone_service %} {{ s.parcours.libelle_borne }}</strong>{% if s.parcours.soumis_quota %} <span class="etiquette">places limitées</span>{% endif %}</td>
             <td><strong>{{ s.parcours.prefixe }}</strong></td>
-            <td>{% if s.circuit %}{{ s.circuit }}{% else %}<span class="etiquette alerte">Pas encore à la borne : où va le patient ?</span>
+            <td>{% if s.circuit %}{{ s.circuit }}{% else %}<span class="etiquette attention">Chemin à choisir</span>
                 {% if peut_modifier %}
                 {# Terminer ici le bouton créé sans chemin, sans brouillon ni version (30/11/2026). #}
                 <form method="post" action="{% url 'circuit:borne_service_chemin' s.parcours.pk %}" class="ligne" style="margin-top:6px;align-items:center">
@@ -60,36 +60,31 @@
                 {% elif not s.parcours.visible_borne %}<span class="etiquette">retiré</span>{% endif %}
             </td>
         </tr>
-        {% empty %}<tr><td colspan="4" class="vide">Aucun service proposé à la borne.</td></tr>{% endfor %}
+        {% endfor %}
+        {# Services sans bouton : un état normal (transfert seulement), pas une anomalie. #}
+        {% for service in services_sans_bouton %}
+        <tr>
+            <td><strong>{{ service.nom }}</strong></td>
+            <td class="discret">—</td>
+            <td class="discret">Seulement par transfert (pas à la borne)</td>
+            <td style="text-align:right">
+                {% if peut_modifier %}
+                <form method="post" action="{% url 'circuit:borne_service_ajouter' %}" class="ligne" style="justify-content:flex-end;align-items:center">
+                    {% csrf_token %}<input type="hidden" name="nom" value="{{ service.nom }}">
+                    {% if a_une_infirmerie and service.code|upper != "INF" %}<label class="case" style="margin:0"><input type="checkbox" name="par_infirmerie" value="1"> par l'infirmerie</label>{% endif %}
+                    <button class="petit">{% icone "check" %}Mettre à la borne</button>
+                </form>
+                {% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+        {% if not services_borne and not services_sans_bouton %}<tr><td colspan="4" class="vide">Aucun service de soins dans ce centre.</td></tr>{% endif %}
         </tbody>
     </table>
     </div>
     {% if peut_modifier %}
-    {% if services_sans_bouton %}
-    {# Services créés ailleurs (administration) mais sans bouton à la borne : un clic suffit (30/11/2026). #}
-    <div class="encart attention" style="margin-top:var(--espace-4)">{% icone "alerte" %}<span><strong>Pas encore à la borne :</strong> ces services existent, mais les patients ne peuvent pas les choisir. Cliquez sur « Proposer à la borne ».</span></div>
-    <div class="tableau-defilant">
-    <table>
-        <tbody>
-        {% for service in services_sans_bouton %}
-        <tr>
-            <td><strong>{{ service.nom }}</strong></td>
-            <td style="text-align:right">
-                <form method="post" action="{% url 'circuit:borne_service_ajouter' %}" class="ligne" style="justify-content:flex-end;align-items:center">
-                    {% csrf_token %}<input type="hidden" name="nom" value="{{ service.nom }}">
-                    {% if a_une_infirmerie and service.code|upper != "INF" %}<label class="case" style="margin:0"><input type="checkbox" name="par_infirmerie" value="1"> par l'infirmerie</label>{% endif %}
-                    <button class="petit principal">{% icone "check" %}Proposer à la borne</button>
-                </form>
-            </td>
-        </tr>
-        {% endfor %}
-        </tbody>
-    </table>
-    </div>
-    {% endif %}
-    {# Formulaire toujours visible (30/11/2026) : plus besoin de le déplier. #}
     <div style="margin-top:var(--espace-4)">
-        <h3 class="ligne" style="margin:0 0 6px">{% icone "services" %}Ajouter un service à la borne</h3>
+        <h3 class="ligne" style="margin:0 0 6px">{% icone "services" %}Nouveau service à la borne</h3>
         <form method="post" action="{% url 'circuit:borne_service_ajouter' %}" style="max-width:560px">
             {% csrf_token %}
             <label for="nouveau-service">Nom du service</label>

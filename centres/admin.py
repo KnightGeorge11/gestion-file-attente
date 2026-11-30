@@ -226,7 +226,7 @@ class ServiceAdmin(CentreAdminMixin, admin.ModelAdmin):
         elif getattr(obj, "_borne_erreur", None):
             messages.warning(request, format_html(
                 "« {} » n'a pas pu être mis à la borne : {} Ouvrez la page <a href=\"{}\">Borne</a> "
-                "et cliquez sur « Proposer à la borne ».", obj.nom, obj._borne_erreur, reverse("circuit:bornes"),
+                "et cliquez sur « Mettre à la borne ».", obj.nom, obj._borne_erreur, reverse("circuit:bornes"),
             ))
         return super().response_add(request, obj, post_url_continue)
 

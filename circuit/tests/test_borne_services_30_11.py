@@ -35,7 +35,7 @@ class BorneServicesTests(BaseVues):
         kine_service = Service.objects.create(centre=self.d.centre, code="KIN", nom="Kiné", ordre=50)
         parcours = Parcours.objects.create(centre=self.d.centre, code="KINE", prefixe="K", libelle_borne="Kiné")
         page = self.client.get(reverse("circuit:bornes"))
-        self.assertContains(page, "Pas encore à la borne : où va le patient ?")
+        self.assertContains(page, "Chemin à choisir")
         self.assertContains(page, '<option value="%s" selected>' % kine_service.pk)   # service deviné par le nom
         borne = Borne.objects.create(centre=self.d.centre, code="B1", libelle="Tablette")
         borne.parcours.set([self.d.parcours["M"]])
@@ -70,22 +70,20 @@ class BorneServicesTests(BaseVues):
         self.client.post(reverse("circuit:borne_service_chemin", args=[parcours.pk]), {"service": pharmacie.pk})
         self.assertIsNone(parcours.version_publiee())
 
-    def test_administration_previent_que_le_parcours_n_est_pas_a_la_borne(self):
+    def test_plus_de_parcours_cree_seul_dans_l_administration(self):
+        # Le bouton se crée à partir d'un service (30/11/2026).
         from comptes.models import Utilisateur
 
         self.client.force_login(Utilisateur.objects.create_superuser("plateforme", password="mot-de-passe-1"))
-        reponse = self.client.post(reverse("admin:parcours_parcours_add"), {
-            "centre": self.d.centre.pk, "libelle_borne": "Kiné", "prefixe": "K", "visible_borne": "on",
-            "actif": "on", "code": "KINE", "ordre_affichage": 9,
-        }, follow=True)
-        self.assertContains(reponse, "pas encore à la borne")
+        self.assertEqual(self.client.get(reverse("admin:parcours_parcours_add")).status_code, 403)
 
     def test_service_cree_dans_l_administration_propose_en_un_clic(self):
         kine = Service.objects.create(centre=self.d.centre, code="KIN", nom="Kinésithérapie", ordre=50)
         self.assertIn(kine, services_sans_bouton(self.d.centre))
         page = self.client.get(reverse("circuit:bornes"))
-        self.assertContains(page, "Pas encore à la borne")
-        self.assertContains(page, "Proposer à la borne")
+        self.assertContains(page, "Seulement par transfert (pas à la borne)")
+        self.assertNotContains(page, "encart attention")   # un état normal, pas une alerte
+        self.assertContains(page, "Mettre à la borne")
         self.client.post(reverse("circuit:borne_service_ajouter"), {"nom": "Kinésithérapie"})
         parcours = Parcours.objects.get(centre=self.d.centre, libelle_borne="Kinésithérapie")
         self.assertEqual(Service.objects.filter(centre=self.d.centre, nom="Kinésithérapie").count(), 1)

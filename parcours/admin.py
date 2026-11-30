@@ -17,7 +17,7 @@ from .quotas import enregistrer_quota, supprimer_quota
 class ParcoursAdmin(CentreAdminMixin, admin.ModelAdmin):
     aide_liste = ("Un parcours = un bouton de la borne (Médecin, Dentiste…) : la lettre des tickets (M 001) et le "
                   "chemin du patient (Accueil → Infirmerie → Médecin). Pour ajouter un service à la borne ou l'en "
-                  "retirer, le plus simple est l'onglet « Borne » de l'application. Ici : réglages avancés (ordre, "
+                  "retirer : onglet « Borne » de l'application, ou « À la borne ? » à la création du service. Ici : réglages avancés (ordre, "
                   "places limitées du dentiste, changement du chemin par « Créer un brouillon », puis publication).")
     list_display = ("libelle_borne", "prefixe", "centre", "chemin", "ordre_affichage", "a_la_borne", "quota",
                     "etat")
@@ -48,17 +48,10 @@ class ParcoursAdmin(CentreAdminMixin, admin.ModelAdmin):
     list_select_related = ("centre",)
     actions = ("creer_brouillon",)
 
-    def response_add(self, request, obj, post_url_continue=None):
-        # Un parcours créé ici n'a pas encore de chemin : il n'est pas à la borne (30/11/2026).
-        from django.urls import reverse
-        from django.utils.html import format_html
-
-        messages.warning(request, format_html(
-            "« {} » n'est pas encore à la borne : ouvrez la page <a href=\"{}\">Borne</a>, choisissez "
-            "le service où va le patient et cliquez sur « Mettre à la borne ».",
-            obj.libelle_borne, reverse("circuit:bornes"),
-        ))
-        return super().response_add(request, obj, post_url_continue)
+    def has_add_permission(self, request):
+        # Un bouton de la borne se crée à partir d'un service (page Borne, ou
+        # « À la borne ? » à la création du service), jamais seul (30/11/2026).
+        return False
 
     @admin.display(description="Chemin du patient")
     def chemin(self, obj):
