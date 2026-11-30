@@ -1,7 +1,9 @@
-﻿.venv/
+.venv/
 __pycache__/
 *.py[cod]
 .env
 db.sqlite3
 media/
 staticfiles/
+sauvegarde_git.bat
+sauvegarde_git.log

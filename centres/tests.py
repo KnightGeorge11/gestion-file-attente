@@ -362,10 +362,8 @@ class CentreActifDecorateurTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(
-            response.url,
-            reverse("centres:selection"),
-        )
+        # La page demandée suit le choix du centre (28/11/2026).
+        self.assertTrue(response.url.startswith(reverse("centres:selection") + "?next="))
 
     def test_agent_ne_peut_pas_acceder_au_centre_d_un_autre(self):
         response, request = self.executer_vue(

@@ -122,9 +122,18 @@ def calculer(centres, date_debut, date_fin):
         duree=Avg(DUREE_TICKET, filter=Q(statut=Ticket.Statut.TERMINE) & ~Q(mode=Ticket.Mode.AUTRE)),
     )
 
+    # Synthèse pour la direction (28/11/2026) : attente et prise en charge
+    # moyennes de tous les passages, et le service où l'on attend le plus.
+    temps = passages.aggregate(attente=Avg(ATTENTE), pec=Avg(PRISE_EN_CHARGE, filter=PASSAGE_TERMINE))
+    lignes_attente = [l for l in par_service if l["attente_moy"] is not None]
+    plus_attendu = max(lignes_attente, key=lambda l: l["attente_moy"]) if lignes_attente else None
+
     return {
         "total_tickets": global_["total"],
         "duree_totale_moy": minutes(global_["duree"]),
+        "attente_moy": minutes(temps["attente"]),
+        "prise_en_charge_moy": minutes(temps["pec"]),
+        "service_plus_attendu": plus_attendu,
         "par_statut": {libelle: par_statut.get(valeur, 0) for valeur, libelle in Ticket.Statut.choices},
         "par_mode": {libelle: par_mode.get(valeur, 0) for valeur, libelle in Ticket.Mode.choices},
         "par_parcours": par_parcours,
@@ -141,6 +150,7 @@ def calculer(centres, date_debut, date_fin):
 # ---------------------------------------------------------------------------
 
 JOURS_COURTS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"]
+JOURS_LONGS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
 
 
 def _tickets(centres, date_debut, date_fin):
@@ -180,7 +190,8 @@ def affluence(centres, date_debut, date_fin, fuseau):
     return {
         "heures": list(heures),
         "lignes": lignes,
-        "pointe": {"jour": JOURS_COURTS[pointe[0] - 1], "heure": pointe[1], "n": compte[pointe]},
+        "pointe": {"jour": JOURS_COURTS[pointe[0] - 1], "jour_long": JOURS_LONGS[pointe[0] - 1],
+                   "heure": pointe[1], "n": compte[pointe]},
     }
 
 

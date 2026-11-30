@@ -4,7 +4,6 @@
 {% block contenu %}
 <div class="entete-page">
     <div>
-        <div class="fil"><a href="{% url 'circuit:guichets' %}">Services</a>{% icone "fleche-droite" %}<span>{{ service.nom }}</span></div>
         <div class="service-entete">
             <span class="tuile-icone">{% icone service|icone_service %}</span>
             <div>
@@ -14,12 +13,10 @@
         </div>
     </div>
     {% if files|length > 1 %}
-    <form method="get" class="ligne">
-        <label for="choix-file" style="margin:0">File</label>
-        <select id="choix-file" name="file" onchange="this.form.submit()" style="width:auto">
-            {% for f in files %}<option value="{{ f.pk }}" {% if f.pk == file.pk %}selected{% endif %}>{{ f.nom }}</option>{% endfor %}
-        </select>
-    </form>
+    {# Files du service en onglets (28/11/2026) : un clic, avec le nombre de patients qui attendent. #}
+    <nav class="onglets-file" aria-label="Files du service">
+        {% for f in files %}<a href="?file={{ f.pk }}" class="{% if f.pk == file.pk %}actif{% endif %}" {% if f.pk == file.pk %}aria-current="page"{% endif %}>{{ f.nom }}<span class="compteur">{{ f.nb_attente }}</span></a>{% endfor %}
+    </nav>
     {% endif %}
 </div>
 

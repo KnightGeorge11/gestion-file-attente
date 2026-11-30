@@ -189,7 +189,8 @@ class MultiCentresTests(BaseComptes):
     def test_selection_et_changement_du_centre_actif(self):
         self.client.force_login(self.agent)
         # Deux centres : pas de sélection automatique.
-        self.assertRedirects(self.client.get(reverse("circuit:guichets")), reverse("centres:selection"),
+        self.assertRedirects(self.client.get(reverse("circuit:guichets")),
+                             reverse("centres:selection") + "?next=%2Fcircuit%2Fservices%2F",
                              fetch_redirect_response=False)
         self.client.post(reverse("centres:selection"), {"centre_id": self.a.pk})
         self.assertEqual(self.client.get(reverse("circuit:guichets")).context["centre_actif"], self.a)

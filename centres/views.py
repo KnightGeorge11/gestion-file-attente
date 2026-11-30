@@ -15,6 +15,13 @@ from .access import (
 def selection_centre(request):
     centres = centres_autorises(request.user)
 
+    from django.utils.http import url_has_allowed_host_and_scheme
+
+    # Page à rouvrir après le choix (28/11/2026), limitée à ce site.
+    suite = request.POST.get("next") or request.GET.get("next") or ""
+    if not url_has_allowed_host_and_scheme(suite, allowed_hosts={request.get_host()}):
+        suite = ""
+
     if request.method == "POST":
         centre_id = request.POST.get("centre_id")
 
@@ -29,9 +36,9 @@ def selection_centre(request):
             request.session[SESSION_CENTRE_KEY] = centre.id
             messages.success(
                 request,
-                f"Centre actif : {centre.nom}",
+                f"Vous travaillez à présent au centre {centre.nom}.",
             )
-            return redirect("accueil")
+            return redirect(suite or "accueil")
 
     centre_actif = None
     centre_id = request.session.get(SESSION_CENTRE_KEY)
@@ -45,5 +52,6 @@ def selection_centre(request):
         {
             "centres": centres,
             "centre_actif": centre_actif,
+            "suite": suite,
         },
     )

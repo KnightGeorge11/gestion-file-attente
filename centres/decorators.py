@@ -3,6 +3,8 @@ from functools import wraps
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import redirect
+from django.urls import reverse
+from django.utils.http import urlencode
 
 from .access import (
     SESSION_CENTRE_KEY,
@@ -25,8 +27,11 @@ def centre_actif_requis(view_func):
         if centre is None:
             messages.warning(
                 request,
-                "Veuillez sélectionner un centre avant de continuer.",
+                "Choisissez d'abord votre centre de travail.",
             )
+            # La page demandée est rouverte après le choix (28/11/2026).
+            if request.method == "GET" and not request.headers.get("HX-Request"):
+                return redirect(f"{reverse('centres:selection')}?{urlencode({'next': request.get_full_path()})}")
             return redirect("centres:selection")
 
         if not utilisateur_peut_acceder_centre(

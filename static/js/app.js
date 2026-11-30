@@ -336,3 +336,25 @@ document.addEventListener("click", function (evenement) {
         window.history.back();
     }
 });
+
+// Demandes « Autre » (28/11/2026) : une personne OU un service. Choisir l'un vide
+// l'autre, et « Transmettre » ne s'active qu'une fois un destinataire choisi.
+function majDestinataire(formulaire) {
+    const listes = formulaire.querySelectorAll("select[name=destinataire], select[name=service]");
+    const choisi = Array.prototype.some.call(listes, function (l) { return l.value; });
+    formulaire.querySelectorAll("[data-besoin-destinataire]").forEach(function (b) {
+        b.disabled = !choisi;
+        b.title = choisi ? "" : "Choisissez d'abord une personne ou un service";
+    });
+}
+document.addEventListener("change", function (evenement) {
+    const liste = evenement.target;
+    const formulaire = liste.closest && liste.closest("form[data-un-seul-destinataire]");
+    if (!formulaire || liste.tagName !== "SELECT") { return; }
+    if (liste.value) {
+        formulaire.querySelectorAll("select[name=destinataire], select[name=service]").forEach(function (l) {
+            if (l !== liste) { l.value = ""; }
+        });
+    }
+    majDestinataire(formulaire);
+});

@@ -4,7 +4,6 @@
 {% block contenu %}
 <div class="entete-page">
     <div>
-        <div class="fil">{% if voit_tickets %}<a href="{% url 'circuit:tickets' %}">Tickets du jour</a>{% icone "fleche-droite" %}{% endif %}<span>Ticket {{ ticket.numero }}</span></div>
         <div class="resume-ticket">
             <span class="jeton">{{ ticket.numero }}</span>
             <div>

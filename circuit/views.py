@@ -734,7 +734,9 @@ def guichet(request, service_id):
     service = _service_autorise(request, service_id)
     file, files = _file_du_service(request, service)
     contexte = _contexte_guichet(request, service, file)
-    contexte["files"] = files
+    contexte["files"] = files.annotate(
+        nb_attente=Count("entrees", filter=Q(entrees__statut=EntreeFile.Statut.EN_ATTENTE))
+    )
     return render(request, "circuit/guichet.html", contexte)
 
 

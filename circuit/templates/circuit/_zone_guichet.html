@@ -45,6 +45,7 @@
                 <li><strong>{{ p.nom_service }}</strong> · {{ p.duree_passage|duree }} <span class="discret">(attente {{ p.duree_attente|duree }}, prise en charge {{ p.duree_prise_en_charge|duree }})</span></li>
             {% endfor %}</ul>
             {% endif %}
+            {% if attente %}<p class="discret ligne">{% icone "groupe" %}Ensuite : <span class="jeton">{{ attente.0.passage.ticket.numero }}</span>{% if attente|length > 1 %} et {{ attente|length|add:"-1" }} autre{{ attente|length|add:"-1"|pluralize }}{% endif %} en attente</p>{% endif %}
             <p class="discret ligne">{% icone "historique" %}<a href="{% url 'circuit:ticket' ticket.pk %}">historique</a> du ticket{% if suivante %}<span class="pousse etape-suivante">Étape suivante : <strong>{{ suivante.service.nom }}</strong>{% icone "fleche-droite" %}</span>{% endif %}</p>
 
             {% if tenue.statut == "APPELE" %}
@@ -120,7 +121,13 @@
             <div class="attente-vide">
                 {% icone "appel" %}
                 <strong>Aucun patient en cours</strong>
-                <span class="discret">Appelez le patient suivant : son numéro s'affiche sur l'écran de la salle d'attente.</span>
+                {% if attente %}
+                {# Prochain patient visible sans chercher dans la liste (28/11/2026). #}
+                <span class="prochain-patient">Prochain patient : <span class="jeton">{{ attente.0.passage.ticket.numero }}</span>{% if attente.0.passage.ticket.parcours %} {{ attente.0.passage.ticket.parcours.libelle_borne }}{% endif %} · attend depuis <span data-depuis="{{ attente.0.date_entree|date:'c' }}">—</span></span>
+                <span class="discret">Cliquez sur « Appeler le suivant » : son numéro s'affiche sur l'écran de la salle d'attente.</span>
+                {% else %}
+                <span class="discret">Personne n'attend pour l'instant. La file se met à jour toute seule.</span>
+                {% endif %}
             </div>
             {% if appel_autres_seulement %}
             <div class="encart">{% icone "info" %}<span>Tout passe d'abord par l'accueil : seul l'accueil appelle et oriente les tickets, y compris les « Autre ». Les patients sont ensuite appelés par les agents de leur service. Les demandes qui vous concernent arrivent dans vos <a href="{% url 'circuit:notifications' %}">Notifications</a>.</span></div>
@@ -128,10 +135,15 @@
             {% if peut_appeler and not autre_service and not appel_autres_seulement %}
             <form hx-post="{% url 'circuit:guichet_action' service.pk 'appeler' %}" hx-target="#zone-guichet" method="post" action="{% url 'circuit:guichet_action' service.pk 'appeler' %}" class="appel-suivant">
                 {% csrf_token %}<input type="hidden" name="file" value="{{ file.pk }}">
-                {% if avec_salle %}<input name="poste" maxlength="50" value="{{ salle_agent }}" placeholder="Salle (facultatif)" aria-label="Salle">{% endif %}
+                {# Salle annoncée : celle de « Votre salle » (lien « changer » ci-dessous), sans second champ à remplir (28/11/2026). #}
+                {% if avec_salle %}<input type="hidden" name="poste" value="{{ salle_agent }}">{% endif %}
                 <button class="principal grand">{% icone "appel" %}Appeler le suivant</button>
             </form>
             {% if avec_salle %}<p class="discret ligne">{% icone "centre" %}{% if salle_agent %}Votre salle : <strong>{{ salle_agent }}</strong>, annoncée à vos appels ·{% else %}Aucune salle annoncée ·{% endif %} <a href="{% url 'circuit:ma_salle' %}?next={% filter urlencode %}{% url 'circuit:guichet' service.pk %}?file={{ file.pk }}{% endfilter %}">{% if salle_agent %}changer{% else %}indiquer ma salle{% endif %}</a></p>{% endif %}
+            {% endif %}
+            {# Accueil : les demandes « Autre » à orienter, visibles dans le panneau principal (28/11/2026). #}
+            {% if service.est_accueil and peut_orienter and nb_demandes_nouvelles %}
+            <a class="bouton accent large" style="margin-top:10px" href="{% url 'circuit:demandes' %}">{% icone "envoyer" %}Orienter les demandes « Autre » ({{ nb_demandes_nouvelles }})</a>
             {% endif %}
         {% endif %}
 

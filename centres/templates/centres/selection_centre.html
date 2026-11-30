@@ -5,27 +5,22 @@
 <div class="page-connexion">
     <div class="carte">
         <div class="marque-carte"><span class="titre-icone">{% icone "centre" %}</span>Centre de travail</div>
-        <h1>Choisir le centre actif</h1>
-        {% if centre_actif %}
-            <p class="discret">Centre actuel : <strong>{{ centre_actif.nom }}</strong></p>
-        {% endif %}
+        <h1>Dans quel centre travaillez-vous ?</h1>
 
         {% if centres %}
-            <form method="post">
+            {# Un bouton par centre (28/11/2026) : un seul clic, sans liste déroulante. #}
+            <form method="post" class="choix-centres">
                 {% csrf_token %}
-                <label for="centre_id">Centre</label>
-                <select name="centre_id" id="centre_id" required>
-                    <option value="">— Choisir —</option>
-                    {% for centre in centres %}
-                        <option value="{{ centre.id }}" {% if centre_actif.id == centre.id %}selected{% endif %}>
-                            {{ centre.code }} - {{ centre.nom }}
-                        </option>
-                    {% endfor %}
-                </select>
-                <p style="margin-top:18px"><button class="principal grand large" type="submit">Valider le centre</button></p>
+                {% if suite %}<input type="hidden" name="next" value="{{ suite }}">{% endif %}
+                {% for centre in centres %}
+                <button type="submit" name="centre_id" value="{{ centre.id }}" class="choix-centre{% if centre_actif.id == centre.id %} actuel{% endif %}">
+                    {% icone "centre" %}<span>{{ centre.nom }}<small>Code {{ centre.code }}{% if centre_actif.id == centre.id %} · centre actuel{% endif %}</small></span>{% icone "fleche-droite" %}
+                </button>
+                {% endfor %}
             </form>
+            <p class="discret" style="margin:14px 0 0">Vous pourrez changer de centre à tout moment avec le bouton du centre, en haut à gauche.</p>
         {% else %}
-            <div class="encart attention">{% icone "alerte" %}<span>Aucun centre ne vous est actuellement attribué. Contactez l'administrateur.</span></div>
+            <div class="encart attention">{% icone "alerte" %}<span>Aucun centre ne vous est attribué pour le moment. Demandez à l'administrateur de vous ajouter à un centre.</span></div>
         {% endif %}
     </div>
 </div>

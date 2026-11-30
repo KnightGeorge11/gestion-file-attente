@@ -25,12 +25,16 @@
 </form>
 
 <div id="stats-contenu" hx-get="{{ request.get_full_path }}" hx-trigger="every 60s" hx-select="#stats-contenu" hx-swap="outerHTML" hx-disinherit="hx-select hx-swap hx-target">
+{# Les quatre chiffres qu'un responsable regarde d'abord (28/11/2026) ; le quota du dentiste reste plus bas. #}
 <div class="indicateurs">
-    <div class="indicateur"><span class="pictogramme">{% icone "tickets" %}</span><div><div class="valeur">{{ stats.total_tickets }}</div><div class="libelle">tickets émis</div></div></div>
-    <div class="indicateur accent"><span class="pictogramme">{% icone "sablier" %}</span><div><div class="valeur">{{ stats.duree_totale_moy|default_if_none:"—" }}{% if stats.duree_totale_moy is not None %} <small>min</small>{% endif %}</div><div class="libelle">durée totale moyenne par ticket de soins terminé (hors « Autre »)</div></div></div>
-    <div class="indicateur ok"><span class="pictogramme">{% icone "calendrier" %}</span><div><div class="valeur">{{ stats.quotas.consommees }} <small>/ {{ stats.quotas.reservees }}</small></div><div class="libelle">places dentiste consommées / réservées</div></div></div>
-    <div class="indicateur attention"><span class="pictogramme">{% icone "bouclier" %}</span><div><div class="valeur">{{ stats.quotas.derogations }}</div><div class="libelle">dérogation{{ stats.quotas.derogations|pluralize }} au quota</div></div></div>
+    <div class="indicateur"><span class="pictogramme">{% icone "tickets" %}</span><div><div class="valeur">{{ stats.total_tickets }}</div><div class="libelle">tickets délivrés</div></div></div>
+    <div class="indicateur attention"><span class="pictogramme">{% icone "sablier" %}</span><div><div class="valeur">{{ stats.attente_moy|default_if_none:"—" }}{% if stats.attente_moy is not None %} <small>min</small>{% endif %}</div><div class="libelle">attente moyenne avant d'être reçu, par service</div></div></div>
+    <div class="indicateur accent"><span class="pictogramme">{% icone "horloge" %}</span><div><div class="valeur">{{ stats.prise_en_charge_moy|default_if_none:"—" }}{% if stats.prise_en_charge_moy is not None %} <small>min</small>{% endif %}</div><div class="libelle">durée moyenne d'une consultation ou d'un soin</div></div></div>
+    <div class="indicateur ok"><span class="pictogramme">{% icone "check-cercle" %}</span><div><div class="valeur">{{ stats.duree_totale_moy|default_if_none:"—" }}{% if stats.duree_totale_moy is not None %} <small>min</small>{% endif %}</div><div class="libelle">temps total moyen d'un patient au centre, de la borne à la sortie</div></div></div>
 </div>
+{% if stats.service_plus_attendu %}
+<div class="encart" style="margin-bottom:20px">{% icone "info" %}<span>C'est au service <strong>{{ stats.service_plus_attendu.service }}</strong> que l'on attend le plus : {{ stats.service_plus_attendu.attente_moy }} min en moyenne{% if affluence %}. Le moment le plus chargé : le {{ affluence.pointe.jour_long }} vers {{ affluence.pointe.heure }} h{% endif %}.</span></div>
+{% endif %}
 
 {% if evolution %}
 <section class="carte" style="margin-bottom:20px">

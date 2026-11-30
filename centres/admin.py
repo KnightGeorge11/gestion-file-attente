@@ -202,6 +202,9 @@ class ServiceAdmin(CentreAdminMixin, admin.ModelAdmin):
                    "description": "Service en pause : il ne reçoit plus de nouveaux patients pour le moment."}),
         ("Avancé", {"fields": ("destinataire_demandes", "afficher_ecran_principal", "envoie_medecin_chef",
                                "accepte_transferts", "appel_oral_autorise", "est_accueil", "est_pharmacie"),
+                    # Mise en garde (28/11/2026) : ces cases changent le circuit des patients.
+                    "description": "Attention : ces cases changent le circuit des patients (accueil, pharmacie, "
+                                   "transferts, écran). Ne les modifiez que si le fonctionnement du centre change.",
                     "classes": ("collapse",)}),
     )
 
@@ -263,6 +266,8 @@ class FileAttenteAdmin(CentreAdminMixin, admin.ModelAdmin):
         ("Appels", {"fields": ("nb_appels_avant_absence", "delai_entre_appels_secondes", "nb_appels_simultanes",
                                "ordre_strict")}),
         ("Avancé", {"fields": ("centre", "code", "par_defaut", "date_creation", "date_modification"),
+                    "description": "Le code et la file principale servent au circuit des patients : "
+                                   "ne les changez pas pendant les heures d'ouverture.",
                     "classes": ("collapse",)}),
     )
 

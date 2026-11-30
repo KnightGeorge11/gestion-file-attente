@@ -864,3 +864,31 @@ body.ecran main { max-width: none; padding: 0; height: 100%; display: flex; flex
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* Choix du centre en un clic (28/11/2026) */
+.choix-centres { display: grid; gap: 10px; }
+.choix-centre {
+  display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 14px 16px;
+  background: var(--surface-2); color: var(--marine-900); border: 1.5px solid var(--bordure); border-radius: 12px;
+  font-size: 1.02rem; font-weight: 650;
+}
+.choix-centre span { display: flex; flex-direction: column; flex: 1; }
+.choix-centre small { color: var(--discret); font-weight: 500; font-size: .8rem; }
+.choix-centre .ic { color: var(--primaire); flex: none; }
+.choix-centre:hover, .choix-centre:focus-visible { border-color: var(--primaire); background: var(--primaire-clair); }
+.choix-centre.actuel { border-color: var(--primaire); }
+
+/* Files d'un service en onglets (28/11/2026) */
+.onglets-file { display: flex; flex-wrap: wrap; gap: 6px; }
+.onglets-file a {
+  display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px;
+  border: 1.5px solid var(--bordure); background: #fff; color: var(--marine-900); font-weight: 600; text-decoration: none;
+}
+.onglets-file a:hover { border-color: var(--primaire); }
+.onglets-file a.actif { background: var(--primaire); border-color: var(--primaire); color: #fff; }
+.onglets-file .compteur { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: var(--surface-2); color: var(--marine-900); font-size: .8rem; text-align: center; }
+.onglets-file a.actif .compteur { background: rgba(255, 255, 255, .22); color: #fff; }
+
+/* Prochain patient au poste (28/11/2026) */
+.prochain-patient { font-weight: 600; color: var(--marine-900); display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; justify-content: center; }
+button:disabled, button[disabled] { opacity: .55; cursor: not-allowed; }

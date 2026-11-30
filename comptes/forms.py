@@ -58,6 +58,12 @@ class ConnexionForm(AuthenticationForm):
 
     error_messages = {
         **AuthenticationForm.error_messages,
+        # Message simple (28/11/2026) : dire quoi vérifier, sans jargon.
+        "invalid_login": (
+            "Identifiant ou mot de passe incorrect. Vérifiez l'orthographe et les majuscules, "
+            "puis réessayez."
+        ),
+        "inactive": "Ce compte est désactivé. Adressez-vous à l'administrateur du centre.",
         "bloque": (
             "Trop de tentatives échouées pour cet identifiant. "
             "Réessayez dans %(minutes)s minutes ou contactez l'administrateur."
