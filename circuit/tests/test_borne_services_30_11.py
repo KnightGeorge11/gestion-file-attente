@@ -46,6 +46,24 @@ class BorneServicesTests(BaseVues):
         self.assertEqual(circuit(parcours), "Accueil → Infirmerie → Kiné")
         self.assertIn(parcours, borne.parcours_proposes())
 
+    def test_parcours_valides_inchanges(self):
+        # Parcours de Trello : Accueil → Infirmerie → Médecin, etc. Le bouton
+        # « Mettre à la borne » ne peut pas les remplacer.
+        from parcours.simple import circuit
+
+        medecin = self.d.parcours["M"]
+        avant = circuit(medecin)
+        version = medecin.version_publiee()
+        dentiste = self.d.svc["DEN"]
+        self.client.post(reverse("circuit:borne_service_chemin", args=[medecin.pk]), {"service": dentiste.pk})
+        self.assertEqual(circuit(medecin), avant)
+        self.assertEqual(medecin.version_publiee(), version)
+        # Et aucune version ne contient la pharmacie comme étape.
+        from parcours.models import EtapeParcours
+
+        self.assertFalse(EtapeParcours.objects.filter(version__parcours__centre=self.d.centre,
+                                                      service__est_pharmacie=True).exists())
+
     def test_chemin_refuse_vers_la_pharmacie(self):
         parcours = Parcours.objects.create(centre=self.d.centre, code="X", prefixe="X", libelle_borne="X")
         pharmacie = Service.objects.get(centre=self.d.centre, est_pharmacie=True)

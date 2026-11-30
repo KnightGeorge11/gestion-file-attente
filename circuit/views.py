@@ -245,6 +245,11 @@ def borne_service_chemin(request, parcours_id):
 
     _exiger_reglage_borne(request)
     parcours = get_object_or_404(Parcours.objects.filter(centre=request.centre_actif, actif=True), pk=parcours_id)
+    if parcours.version_publiee() is not None:
+        # Les parcours validés (Trello : M, D, E, I) ne se changent pas ici : ce
+        # bouton termine seulement un parcours qui n'a encore aucun chemin.
+        messages.error(request, f"« {parcours.libelle_borne} » a déjà son chemin : il n'est pas modifié ici.")
+        return redirect("circuit:bornes")
     service = Service.objects.filter(centre=request.centre_actif, pk=entier(request.POST.get("service"))).first()
     if service is None:
         messages.error(request, f"« {parcours.libelle_borne} » : choisissez le service où va le patient.")
