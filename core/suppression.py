@@ -89,7 +89,27 @@ def plan(objs):
             break
         for version in a_supprimer:
             visiter(version)
+    blocages += droits_manquants(ordre)
     return ordre, a_vider, blocages
+
+
+def droits_manquants(ordre):
+    """
+    Tables que le compte de la base ne peut pas vider (01/12/2026). Sur le
+    serveur, l'hébergeur retire à l'application le droit de supprimer le suivi
+    des tickets : on refuse alors proprement au lieu d'une erreur 500.
+    """
+    tables = {}
+    for obj in ordre:
+        tables.setdefault(obj._meta.db_table, obj._meta.verbose_name_plural)
+    manquants = []
+    with connection.cursor() as curseur:
+        for table, nom in tables.items():
+            curseur.execute("SELECT has_table_privilege(current_user, %s, 'DELETE')", [table])
+            if not curseur.fetchone()[0]:
+                manquants.append(f"Les {nom} ne peuvent pas être supprimés sur ce serveur : la base ne le permet pas "
+                                 "(droits réglés par l'hébergeur). Rien n'a été supprimé.")
+    return manquants
 
 
 def resume(ordre):

@@ -160,3 +160,18 @@ class PouvoirsPlateformeTests(BaseVues):
         donnees[f"{accueil.prefix}-DELETE"] = "on"
         reponse = self.client.post(reverse("admin:parcours_parcoursversion_change", args=[version.pk]), donnees)
         self.assertContains(reponse, "La première étape doit rester l")
+
+    def test_serveur_sans_droit_de_suppression_du_suivi_refus_propre(self):
+        # Sur le serveur, l'hébergeur retire à l'application le droit DELETE sur le suivi
+        # des tickets (REVOKE) : la page refuse proprement au lieu d'une erreur 500.
+        from django.db import connection
+
+        ticket = self.ticket_traite()
+        with connection.cursor() as curseur:
+            curseur.execute("REVOKE DELETE ON circuit_evenement FROM CURRENT_USER")
+        page = self.client.get(reverse("admin:circuit_ticket_delete", args=[ticket.pk]))
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, "la base ne le permet pas")
+        reponse = self.client.post(reverse("admin:circuit_ticket_delete", args=[ticket.pk]), {"post": "yes"})
+        self.assertNotEqual(reponse.status_code, 500)
+        self.assertTrue(Ticket.objects.filter(pk=ticket.pk).exists())
