@@ -35,6 +35,13 @@
         <input id="nouveau-motif" name="libelle" maxlength="150" placeholder="ex. Retrait de résultats" required></div>
         <button class="principal">{% icone "check" %}Ajouter</button>
     </form>
+    {% if motifs_manquants %}
+    <form method="post" action="{% url 'centres:reglages_motif' %}" style="margin-top:12px">
+        {% csrf_token %}<input type="hidden" name="action" value="defauts">
+        <button>{% icone "check" %}Ajouter les motifs par défaut ({{ motifs_manquants|length }})</button>
+        <p class="discret">{{ motifs_manquants|join:" · " }}</p>
+    </form>
+    {% endif %}
 </section>
 
 {# --- Imprimantes ---------------------------------------------------------- #}

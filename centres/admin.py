@@ -54,6 +54,14 @@ class CentreAdmin(ListeLisibleMixin, admin.ModelAdmin):
     def etat(self, obj):
         return etat_actif(obj.actif)
 
+    def save_model(self, request, obj, form, change):
+        # Nouveau centre : motifs « Autre » de la borne déjà prêts (01/12/2026).
+        super().save_model(request, obj, form, change)
+        if not change:
+            from circuit.models import ajouter_motifs_par_defaut
+
+            ajouter_motifs_par_defaut(obj)
+
     list_filter = (
         "actif",
         "fuseau_horaire",

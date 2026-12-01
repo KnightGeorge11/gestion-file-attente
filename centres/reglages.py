@@ -135,7 +135,7 @@ def creer_centre(nom, code, medecins=2):
 
 @centre_actif_requis
 def reglages(request):
-    from circuit.models import MotifDemande
+    from circuit.models import MotifDemande, motifs_par_defaut_manquants
     from parcours.models import Parcours
 
     _exiger(request)
@@ -149,6 +149,7 @@ def reglages(request):
         "page": "reglages",
         "plateforme": est_administrateur_central(request.user),
         "motifs": MotifDemande.objects.filter(centre=centre).order_by("-actif", "ordre", "libelle"),
+        "motifs_manquants": motifs_par_defaut_manquants(centre),
         "imprimantes": ImprimanteTicket.objects.filter(centre=centre).prefetch_related("bornes")
         .order_by("-actif", "libelle"),
         "quotas": quotas,
@@ -163,6 +164,15 @@ def motif(request):
 
     _exiger(request)
     centre = request.centre_actif
+    if request.POST.get("action") == "defauts":
+        from circuit.models import ajouter_motifs_par_defaut
+
+        ajoutes = ajouter_motifs_par_defaut(centre)
+        if ajoutes:
+            messages.success(request, f"{len(ajoutes)} motif(s) ajouté(s) à la borne : {', '.join(ajoutes)}.")
+        else:
+            messages.info(request, "Les motifs par défaut sont déjà tous là.")
+        return redirect("centres:reglages")
     if request.POST.get("motif"):
         objet = get_object_or_404(MotifDemande.objects.filter(centre=centre), pk=entier(request.POST.get("motif")))
         objet.actif = not objet.actif

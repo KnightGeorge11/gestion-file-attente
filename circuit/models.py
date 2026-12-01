@@ -48,6 +48,27 @@ MOTIFS_AUTRE_PAR_DEFAUT = [
 ]
 
 
+def motifs_par_defaut_manquants(centre):
+    """Motifs par défaut absents du centre (comparés sans tenir compte des majuscules)."""
+    presents = {m.lower() for m in MotifDemande.objects.filter(centre=centre).values_list("libelle", flat=True)}
+    return [libelle for libelle in MOTIFS_AUTRE_PAR_DEFAUT if libelle.lower() not in presents]
+
+
+def ajouter_motifs_par_defaut(centre):
+    """
+    Ajoute à la suite les motifs par défaut qui manquent au centre (01/12/2026).
+    Ne touche pas aux motifs déjà là : un motif retiré de la borne le reste.
+    Renvoie les libellés ajoutés.
+    """
+    from django.db.models import Max
+
+    manquants = motifs_par_defaut_manquants(centre)
+    ordre = MotifDemande.objects.filter(centre=centre).aggregate(m=Max("ordre"))["m"] or 0
+    for rang, libelle in enumerate(manquants, start=ordre + 1):
+        MotifDemande.objects.create(centre=centre, libelle=libelle, ordre=rang)
+    return manquants
+
+
 class MotifDemande(ModeleCentre):
     """Motifs proposés pour le mode Autre (liste évolutive)."""
 
