@@ -1182,10 +1182,11 @@ class DeuxTypesAdministrateurTests(BaseVues):
         file.nb_appels_simultanes = 4
         file.save()
         patient = self.d.ticket("M")
-        for admin in (self.admin_centre, self.plateforme):
-            self.assertTrue(appel_limite_aux_autres(admin, self.d.centre))
-            with self.assertRaisesMessage(ErreurCircuit, "Tout passe d'abord par l'accueil"):
-                services.appeler(file, admin, entree=self.d.entree(patient))
+        self.assertTrue(appel_limite_aux_autres(self.admin_centre, self.d.centre))
+        with self.assertRaisesMessage(ErreurCircuit, "Tout passe d'abord par l'accueil"):
+            services.appeler(file, self.admin_centre, entree=self.d.entree(patient))
+        # L'administrateur de la plateforme peut tout faire, y compris appeler (01/12/2026).
+        self.assertFalse(appel_limite_aux_autres(self.plateforme, self.d.centre))
         # L'administrateur de centre, comme la direction, ne voit aucun patient.
         self.assertTrue(voit_autres_seulement(self.admin_centre, self.d.centre))
         self.connecter(self.admin_centre, self.d.centre)

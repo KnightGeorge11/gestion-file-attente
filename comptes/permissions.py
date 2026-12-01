@@ -115,15 +115,17 @@ def permissions_role(nom):
 
 
 # Décision du 19/11/2026 : tout passe d'abord par l'accueil. Les
-# administrateurs, les responsables et la direction n'appellent aucun ticket
-# (circuit.services.appeler) ; l'accueil leur transmet les demandes « Autre ».
+# administrateurs de centre, les responsables et la direction n'appellent
+# aucun ticket (circuit.services.appeler) ; l'accueil leur transmet les
+# demandes « Autre ». L'administrateur de la plateforme, lui, peut tout faire
+# (décision du 01/12/2026) : il appelle comme un agent, dans tous les services.
 ROLES_APPEL_AUTRES_SEULEMENT = {"Responsable", "Direction", "Administrateur de centre", "Médecin en chef"}
 
 
 def appel_limite_aux_autres(utilisateur, centre):
     """Vrai si l'utilisateur ne doit appeler aucun ticket dans ce centre (tout passe par l'accueil)."""
     if est_administrateur_central(utilisateur):
-        return True
+        return False
     affectation = affectation_active(utilisateur, centre)
     return bool(
         affectation is not None

@@ -18,6 +18,7 @@ from django.views.decorators.http import require_POST
 from centres.decorators import centre_actif_requis
 from centres.models import Service
 from comptes.access import utilisateur_peut_acceder_service
+from centres.access import est_administrateur_central
 from comptes.models import Utilisateur
 from comptes.models import ROLES_AVEC_SALLE, a_une_salle  # salle : médecins seulement
 from comptes.permissions import a_droit, affectation_active, appel_limite_aux_autres, voit_autres_seulement
@@ -506,9 +507,11 @@ def ecran_wifi_choisir(request):
         messages.error(request, f"Cet écran affiche les appels du centre {appareil.centre.nom}.")
     elif request.POST.get("action") == "regler":
         # Ce que la TV affiche : réservé aux administrateurs (24/11/2026).
-        if not _peut_gerer_ecrans(request) or appareil.centre_id != centre.pk:
+        plateforme = est_administrateur_central(request.user)
+        if not _peut_gerer_ecrans(request) or (appareil.centre_id != centre.pk and not plateforme):
             raise PermissionDenied
-        appareil.affichage = _affichage_choisi(request, centre)
+        # Affichage du centre de la TV (l'administrateur de la plateforme règle tous les centres, 01/12/2026).
+        appareil.affichage = _affichage_choisi(request, appareil.centre or centre)
         appareil.save(update_fields=["affichage"])
         messages.success(request, f"« {appareil} » affiche maintenant : {appareil.affichage or 'tous les appels du centre'}.")
     elif request.POST.get("action") == "arreter":
@@ -562,6 +565,30 @@ def _vers_ma_salle(request):
     return redirect(f"{reverse('circuit:ma_salle')}?{urlencode({'next': request.get_full_path()})}")
 
 
+class _SallePlateforme:
+    """Salle de l'administrateur de la plateforme, gardée dans la session (01/12/2026)."""
+
+    groupe_id = None
+
+    def __init__(self, request):
+        self._session = request.session
+        self._cle = f"salle_plateforme_{request.centre_actif.pk}"
+        self.salle = self._session.get(self._cle, "")
+
+    def save(self, update_fields=None):
+        self._session[self._cle] = self.salle
+
+
+def salle_de(request):
+    """Salle annoncée aux appels de l'agent connecté, ou « »."""
+    affectation = affectation_active(request.user, request.centre_actif)
+    if affectation is not None:
+        return affectation.salle if a_une_salle(affectation) else ""
+    if est_administrateur_central(request.user):
+        return request.session.get(f"salle_plateforme_{request.centre_actif.pk}", "")
+    return ""
+
+
 @centre_actif_requis
 def ma_salle(request):
     """
@@ -572,9 +599,14 @@ def ma_salle(request):
     from django.utils.http import url_has_allowed_host_and_scheme
 
     affectation = affectation_active(request.user, request.centre_actif)
-    if affectation is None:
+    plateforme = affectation is None and est_administrateur_central(request.user)
+    if affectation is None and not plateforme:
         raise PermissionDenied
-    if not a_une_salle(affectation):
+    if plateforme:
+        # Administrateur de la plateforme (01/12/2026) : sans affectation, sa
+        # salle est gardée pour sa session dans ce centre.
+        affectation = _SallePlateforme(request)
+    elif not a_une_salle(affectation):
         # « Votre salle » : médecins seulement (27/11/2026).
         return redirect("circuit:guichets")
     suite = request.GET.get("next") or request.POST.get("next") or reverse("circuit:guichets")
@@ -701,8 +733,9 @@ def _contexte_guichet(request, service, file):
         # Administrateur, responsables, direction : tickets « Autre » seulement.
         "appel_autres_seulement": appel_limite_aux_autres(agent, request.centre_actif),
         # Salle : médecins seulement (27/11/2026) ; les autres n'en voient rien.
-        "avec_salle": a_une_salle(affectation_active(agent, request.centre_actif)),
-        "salle_agent": getattr(affectation_active(agent, request.centre_actif), "salle", ""),
+        "avec_salle": a_une_salle(affectation_active(agent, request.centre_actif))
+        or (affectation_active(agent, request.centre_actif) is None and est_administrateur_central(agent)),
+        "salle_agent": salle_de(request),
         "maintenant": timezone.now(),
         "indicateurs": _indicateurs_service(service, file, agent, jour),
         # Historique des derniers appels du service (aujourd'hui).
@@ -866,11 +899,11 @@ def guichet_action(request, service_id, action):
             if request.POST.get("entree"):
                 entree = _entree_de_la_file(request, file)
             # Salle indiquée par le médecin à sa connexion, sauf s'il en précise une autre ;
-            # aucune salle pour les autres rôles (27/11/2026).
+            # aucune salle pour les autres rôles (27/11/2026). L'administrateur de la
+            # plateforme peut aussi en indiquer une (01/12/2026).
             affectation = affectation_active(agent, request.centre_actif)
-            poste = request.POST.get("poste", "").strip()[:50] or (affectation.salle if affectation else "")
-            if not a_une_salle(affectation):
-                poste = ""
+            avec_salle = a_une_salle(affectation) or (affectation is None and est_administrateur_central(agent))
+            poste = (request.POST.get("poste", "").strip()[:50] or salle_de(request)) if avec_salle else ""
             appel = services.appeler(file, agent, entree=entree, poste=poste)
             messages.success(request, f"Ticket {appel.numero_ticket} appelé.")
         elif action == "rappeler":
@@ -1047,7 +1080,8 @@ def demandes(request):
         if request.POST.get("destinataire"):
             destinataire = get_object_or_404(
                 Utilisateur.objects.filter(
-                    Q(affectations__centre=centre, affectations__actif=True) | Q(is_superuser=True),
+                    Q(affectations__centre=centre, affectations__actif=True) | Q(is_superuser=True)
+                    | Q(type_compte=Utilisateur.TypeCompte.ADMINISTRATEUR),
                     is_active=True,
                 ).distinct(),
                 pk=entier(request.POST["destinataire"]),
@@ -1081,7 +1115,12 @@ def demandes(request):
         centre=centre, lue_par_accueil=False, notification__demande__ticket__mode=Ticket.Mode.AUTRE
     ).update(lue_par_accueil=True)
     personnes = (
-        Utilisateur.objects.filter(affectations__centre=centre, affectations__actif=True, is_active=True)
+        # Administrateurs de la plateforme compris (01/12/2026).
+        Utilisateur.objects.filter(
+            Q(affectations__centre=centre, affectations__actif=True)
+            | Q(type_compte=Utilisateur.TypeCompte.ADMINISTRATEUR) | Q(is_superuser=True),
+            is_active=True,
+        )
         .distinct()
         .order_by("last_name", "first_name", "username")
     )

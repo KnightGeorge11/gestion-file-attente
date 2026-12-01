@@ -234,8 +234,35 @@ class UtilisateurAdmin(ListeLisibleMixin, UserAdmin):
         return fieldsets
 
     def has_delete_permission(self, request, obj=None):
-        # Les comptes ne sont jamais supprimés, seulement désactivés.
-        return False
+        # Les comptes sont désactivés ; seul l'administrateur de la plateforme
+        # peut en supprimer un (01/12/2026), jamais le sien.
+        if obj is not None and obj.pk == request.user.pk:
+            return False
+        return est_administrateur_central(request.user)
+
+    def get_deleted_objects(self, objs, request):
+        # Un compte qui a déjà servi (journal d'audit, événements) ne se supprime
+        # pas : on l'affiche comme « protégé » au lieu d'une erreur de la base.
+        supprimes, compte, permissions, proteges = super().get_deleted_objects(objs, request)
+        from audit.models import JournalAudit
+        from circuit.models import Evenement
+
+        for compte_a_supprimer in objs:
+            if (JournalAudit.objects.filter(utilisateur=compte_a_supprimer).exists()
+                    or Evenement.objects.filter(agent=compte_a_supprimer).exists()):
+                proteges = [*proteges, f"Compte {compte_a_supprimer} : déjà utilisé (journal d'audit) — "
+                                       "désactivez-le plutôt"]
+        return supprimes, compte, permissions, proteges
+
+    def delete_model(self, request, obj):
+        # Le modèle refuse toute suppression (Utilisateur.delete) ; ici, après
+        # les vérifications ci-dessus (rien de protégé) et pour l'administrateur
+        # de la plateforme seulement, on supprime vraiment (01/12/2026).
+        from django.db import models
+
+        if not self.has_delete_permission(request, obj):
+            raise PermissionError
+        models.Model.delete(obj)
 
     @admin.action(description="Désactiver les comptes sélectionnés", permissions=["change"])
     def desactiver(self, request, queryset):
@@ -281,8 +308,9 @@ class AffectationUtilisateurAdmin(CentreAdminMixin, admin.ModelAdmin):
     )
 
     def has_delete_permission(self, request, obj=None):
-        # Désactiver l'affectation plutôt que la supprimer (historique).
-        return False
+        # Désactiver l'affectation plutôt que la supprimer (historique) ; seul
+        # l'administrateur de la plateforme peut la supprimer (01/12/2026).
+        return est_administrateur_central(request.user)
 
     def has_change_permission(self, request, obj=None):
         # Personne ne modifie sa propre affectation, sauf l'administrateur

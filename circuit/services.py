@@ -1140,7 +1140,9 @@ def transmettre_demande(demande, agent, destinataire=None, service=None, message
     if not destinataire.is_active:
         raise ErreurCircuit("Le destinataire n'a pas de compte actif.")
 
-    autorise = destinataire.is_superuser or AffectationUtilisateur.objects.filter(
+    from centres.access import est_administrateur_central
+
+    autorise = est_administrateur_central(destinataire) or AffectationUtilisateur.objects.filter(
         utilisateur=destinataire, centre_id=demande.centre_id, actif=True
     ).exists()
     if not autorise:

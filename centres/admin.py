@@ -135,8 +135,9 @@ class FileAttenteInline(admin.TabularInline):
     show_change_link = True
 
     def has_add_permission(self, request, obj=None):
-        # Les files supplémentaires se créent depuis leur propre page.
-        return False
+        # Files supplémentaires : l'administrateur de la plateforme peut les
+        # ajouter depuis la fiche du service (01/12/2026).
+        return est_administrateur_central(request.user)
 
 
 class ServiceForm(forms.ModelForm):

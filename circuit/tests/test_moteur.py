@@ -714,11 +714,15 @@ class ToutPasseParLAccueilTests(BaseCircuit):
     def test_responsable_direction_et_administrateur_n_appellent_rien(self):
         patient = self.d.ticket("M")
         autre = self._autre()
-        admin = Utilisateur.objects.create_superuser("admin_central", "", "mot-de-passe-1")
-        for agent in (self.d.agent("chef_resp", "Responsable"), self.d.agent("dir2", "Direction"), admin):
+        for agent in (self.d.agent("chef_resp", "Responsable"), self.d.agent("dir2", "Direction")):
             for entree in (None, self.d.entree(autre), self.d.entree(patient)):
                 with self.assertRaisesMessage(ErreurCircuit, "Tout passe d'abord par l'accueil"):
                     services.appeler(self.file_acc, agent, entree=entree)
+        # L'administrateur de la plateforme, lui, peut tout faire (01/12/2026) : il appelle.
+        from comptes.permissions import appel_limite_aux_autres
+
+        admin = Utilisateur.objects.create_superuser("admin_central", "", "mot-de-passe-1")
+        self.assertFalse(appel_limite_aux_autres(admin, self.d.centre))
         # L'accueil appelle les patients comme les demandes « Autre », chacun dans sa file
         # (décision du 22/11/2026 : jamais dans la même file).
         self.assertEqual(services.appeler(self.file_acc, self.accueil).ticket, patient)
