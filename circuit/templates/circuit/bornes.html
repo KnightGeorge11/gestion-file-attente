@@ -58,6 +58,17 @@
                 {% if not s.circuit %}Chemin à choisir : allumez pour le régler
                 {% elif s.parcours.visible_borne %}{{ s.circuit }}
                 {% else %}Retiré de la borne · {{ s.circuit }}{% endif %}
+                {% if peut_modifier and s.circuit %}
+                {# Chemin personnalisé (01/12/2026). #}
+                <details class="modifier-chemin">
+                    <summary>{% icone "transfert" %}Modifier le chemin</summary>
+                    <form method="post" action="{% url 'circuit:borne_parcours_chemin' s.parcours.pk %}">
+                        {% csrf_token %}
+                        {% include "circuit/_editeur_chemin.html" with lignes_chemin=s.lignes_chemin %}
+                        <button class="petit principal">{% icone "check" %}Publier ce chemin</button>
+                    </form>
+                </details>
+                {% endif %}
                 {% if s.bornes_sans %}<br><span class="etiquette attention">Pas affiché sur : {% for b in s.bornes_sans %}{{ b.libelle }}{% if not forloop.last %}, {% endif %}{% endfor %}</span>
                 {% if peut_modifier %}
                 <form method="post" action="{% url 'circuit:borne_service_partout' s.parcours.pk %}" style="display:inline">

@@ -119,7 +119,8 @@ def bornes(request):
     from centres.models import ImprimanteTicket
     from parcours.models import Parcours
     from parcours.simple import (
-        bornes_sans, circuit, lettre_proposee, service_du_nom, service_infirmerie, services_sans_bouton,
+        bornes_sans, circuit, lettre_proposee, lignes_editeur_chemin, service_du_nom, service_infirmerie,
+        services_sans_bouton,
     )
 
     # Services proposés à la borne, avec le chemin du patient (décision du 27/11/2026),
@@ -128,6 +129,7 @@ def bornes(request):
     for parcours in Parcours.objects.filter(centre=request.centre_actif, actif=True).order_by(
             "ordre_affichage", "libelle_borne"):
         services_borne.append({"parcours": parcours, "circuit": circuit(parcours),
+                               "lignes_chemin": lignes_editeur_chemin(parcours),
                                "bornes_sans": bornes_sans(parcours, liste),
                                "service_devine": getattr(service_du_nom(request.centre_actif,
                                                                         parcours.libelle_borne), "pk", None)})
@@ -262,6 +264,27 @@ def borne_service_chemin(request, parcours_id):
         messages.error(request, " ".join(erreur.messages))
         return redirect("circuit:bornes")
     messages.success(request, f"« {parcours.libelle_borne} » est maintenant à la borne : {circuit(parcours)}.")
+    return redirect("circuit:bornes")
+
+
+@require_POST
+@centre_actif_requis
+def borne_parcours_chemin(request, parcours_id):
+    """Chemin du patient personnalisé depuis la page Borne (01/12/2026) : nouvelle version publiée."""
+    from django.core.exceptions import ValidationError
+
+    from parcours.models import Parcours
+    from parcours.simple import circuit, publier_nouveau_chemin
+
+    _exiger_reglage_borne(request)
+    parcours = get_object_or_404(Parcours.objects.filter(centre=request.centre_actif), pk=parcours_id)
+    try:
+        publier_nouveau_chemin(parcours, [entier(v) for v in request.POST.getlist("etape")], request.user)
+    except ValidationError as erreur:
+        messages.error(request, f"« {parcours.libelle_borne} » : " + " ".join(erreur.messages))
+    else:
+        messages.success(request, f"Nouveau chemin de « {parcours.libelle_borne} » : {circuit(parcours)}. "
+                                  "Les tickets déjà émis gardent leur chemin.")
     return redirect("circuit:bornes")
 
 

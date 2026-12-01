@@ -1,0 +1,15 @@
+{# Éditeur du chemin du patient (01/12/2026) : l'accueil d'abord, puis les services dans l'ordre. Une case vide = pas d'étape. #}
+{% load interface %}
+<div class="editeur-chemin">
+    <span class="etape-chemin fixe"><span class="numero-etape">1</span>Accueil</span>
+    {% for choix in lignes_chemin %}
+    <span class="fleche-chemin">→</span>
+    <label class="etape-chemin"><span class="numero-etape">{{ forloop.counter|add:1 }}</span>
+        <select name="etape" aria-label="Étape {{ forloop.counter|add:1 }} du chemin">
+            <option value="">{% if forloop.first %}Choisir le service…{% else %}— aucune —{% endif %}</option>
+            {% for service in services_de_soins %}<option value="{{ service.pk }}" {% if service.pk == choix %}selected{% endif %}>{{ service.nom }}</option>{% endfor %}
+        </select>
+    </label>
+    {% endfor %}
+</div>
+<p class="discret" style="margin:8px 0">L'ordre des cases est l'ordre du patient. Laissez une case vide pour ne pas l'utiliser. La pharmacie n'est jamais une étape. Les tickets déjà émis gardent leur chemin.</p>

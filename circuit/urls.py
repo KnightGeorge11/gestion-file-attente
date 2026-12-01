@@ -41,6 +41,8 @@ urlpatterns = [
          name="borne_service_basculer"),
     path("bornes/services/<int:parcours_id>/chemin/", views.borne_service_chemin,
          name="borne_service_chemin"),
+    path("bornes/services/<int:parcours_id>/chemin/modifier/", views.borne_parcours_chemin,
+         name="borne_parcours_chemin"),
     path("bornes/services/<int:parcours_id>/partout/", views.borne_service_partout,
          name="borne_service_partout"),
     path("bornes/<int:borne_id>/services/", views.borne_services, name="borne_services"),

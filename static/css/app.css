@@ -922,3 +922,13 @@ details.allumage > :not(summary) { padding: 0; }
 .lettre-borne { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 5px; margin-left: 4px;
   border-radius: 6px; background: var(--primaire-clair); color: var(--primaire-texte); font-weight: 700; font-size: .8rem; }
 details.nouveau-service { margin-top: var(--espace-4); }
+/* Éditeur du chemin du patient (01/12/2026). */
+details.modifier-chemin { margin-top: 6px; background: none; color: var(--texte-2); }
+details.modifier-chemin > summary { padding: 6px 10px; font-size: .85rem; }
+.editeur-chemin { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.etape-chemin { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-weight: 500; color: var(--texte); }
+.etape-chemin.fixe { padding: 6px 10px; border: 1px dashed var(--bordure-forte); border-radius: var(--rayon-petit); }
+.etape-chemin select { width: auto; min-width: 0; }
+.numero-etape { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%;
+  background: var(--primaire-clair); color: var(--primaire-texte); font-size: .75rem; font-weight: 700; }
+.fleche-chemin { color: var(--discret); }

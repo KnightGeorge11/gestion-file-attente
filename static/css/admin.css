@@ -84,6 +84,13 @@ a.action-ligne {
 a.action-ligne:hover { background: var(--darkened-bg); text-decoration: none; }
 a.action-ligne.supprimer { color: #b42318; border-color: rgba(180, 35, 24, .35); }
 a.action-ligne.supprimer:hover { background: rgba(180, 35, 24, .08); }
+/* Éditeur du chemin du patient (01/12/2026). */
+.editeur-chemin { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
+.etape-chemin { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.etape-chemin.fixe { padding: 6px 10px; border: 1px dashed var(--hairline-color); border-radius: 8px; }
+.numero-etape { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%;
+  background: var(--darkened-bg); font-size: .75rem; }
+.fleche-chemin { color: var(--body-quiet-color); }
 #content { padding: 24px 28px; }
 #content h1 { font-weight: 700; letter-spacing: -.02em; color: var(--body-fg); }
 

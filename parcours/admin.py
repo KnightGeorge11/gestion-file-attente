@@ -18,7 +18,7 @@ class ParcoursAdmin(CentreAdminMixin, admin.ModelAdmin):
     aide_liste = ("Un parcours = un bouton de la borne (Médecin, Dentiste…) : la lettre des tickets (M 001) et le "
                   "chemin du patient (Accueil → Infirmerie → Médecin). Pour ajouter un service à la borne ou l'en "
                   "retirer : onglet « Borne » de l'application, ou « À la borne ? » à la création du service. Ici : réglages avancés (ordre, "
-                  "places limitées du dentiste, changement du chemin par « Créer un brouillon », puis publication).")
+                  "places limitées du dentiste ; le chemin se change avec « Modifier le chemin », sur la fiche du parcours).")
     list_display = ("libelle_borne", "prefixe", "centre", "chemin", "ordre_affichage", "a_la_borne", "quota",
                     "etat")
     list_display_links = ("libelle_borne",)
@@ -40,7 +40,7 @@ class ParcoursAdmin(CentreAdminMixin, admin.ModelAdmin):
     list_filter = ("centre", "visible_borne", "soumis_quota", "actif")
     search_fields = ("code", "libelle_borne")
     fieldsets = (
-        (None, {"fields": ("centre", "libelle_borne", "prefixe", "visible_borne", "actif")}),
+        (None, {"fields": ("centre", "libelle_borne", "prefixe", "chemin_du_patient", "visible_borne", "actif")}),
         ("Places limitées", {"fields": ("soumis_quota",),
                              "description": "Pour le dentiste : nombre de patients par demi-journée (onglet Réglages)."}),
         ("Avancé", {"fields": ("code", "ordre_affichage", "reserve_accueil"), "classes": ("collapse",)}),
@@ -55,9 +55,64 @@ class ParcoursAdmin(CentreAdminMixin, admin.ModelAdmin):
 
     @admin.display(description="Chemin du patient")
     def chemin(self, obj):
+        from django.urls import reverse
+        from django.utils.html import format_html
+
         from .simple import circuit
 
-        return circuit(obj) or "— (pas encore publié)"
+        return format_html('{} <a class="action-ligne" href="{}">Modifier le chemin</a>',
+                           circuit(obj) or "— (pas encore publié)",
+                           reverse("admin:parcours_parcours_chemin", args=[obj.pk]))
+
+    readonly_fields = ("chemin_du_patient",)
+
+    @admin.display(description="Chemin du patient")
+    def chemin_du_patient(self, obj):
+        return self.chemin(obj) if obj is not None and obj.pk else "—"
+
+    def get_urls(self):
+        from django.urls import path
+
+        return [
+            path("<int:parcours_id>/chemin/", self.admin_site.admin_view(self.chemin_view),
+                 name="parcours_parcours_chemin"),
+            *super().get_urls(),
+        ]
+
+    def chemin_view(self, request, parcours_id):
+        """Éditeur du chemin du patient (01/12/2026) : nouvelle version publiée d'un clic."""
+        from django.core.exceptions import PermissionDenied, ValidationError
+        from django.shortcuts import get_object_or_404, redirect
+        from django.template.response import TemplateResponse
+        from django.urls import reverse
+
+        from centres.models import Service
+        from core.requetes import entier
+
+        from .simple import circuit, lignes_editeur_chemin, publier_nouveau_chemin
+
+        parcours = get_object_or_404(self.get_queryset(request), pk=parcours_id)
+        if not self.has_change_permission(request, parcours):
+            raise PermissionDenied
+        if request.method == "POST":
+            try:
+                publier_nouveau_chemin(parcours, [entier(v) for v in request.POST.getlist("etape")], request.user)
+            except ValidationError as erreur:
+                messages.error(request, " ".join(erreur.messages))
+            else:
+                messages.success(request, f"Nouveau chemin de « {parcours.libelle_borne} » : {circuit(parcours)}. "
+                                          "Les tickets déjà émis gardent leur chemin.")
+                return redirect(reverse("admin:parcours_parcours_change", args=[parcours.pk]))
+        return TemplateResponse(request, "admin/parcours/parcours/chemin.html", {
+            **self.admin_site.each_context(request),
+            "opts": self.model._meta,
+            "title": f"Chemin du patient · {parcours.libelle_borne}",
+            "parcours": parcours,
+            "circuit": circuit(parcours),
+            "lignes_chemin": lignes_editeur_chemin(parcours),
+            "services_de_soins": Service.objects.filter(centre=parcours.centre, actif=True, est_accueil=False,
+                                                        est_pharmacie=False).order_by("ordre", "nom"),
+        })
 
     @admin.action(description="Créer un brouillon (nouvelle version)", permissions=["change"])
     def creer_brouillon(self, request, queryset):

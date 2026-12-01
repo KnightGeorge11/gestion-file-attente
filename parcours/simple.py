@@ -129,6 +129,57 @@ def proposer_sur_toutes_les_bornes(parcours):
         borne.parcours.add(parcours)
 
 
+def etapes_du_chemin(parcours):
+    """Services du chemin publié après l'accueil (identifiants, dans l'ordre)."""
+    version = parcours.version_publiee()
+    if version is None:
+        return []
+    return [e.service_id for e in version.etapes.select_related("service").order_by("ordre")
+            if not e.service.est_accueil]
+
+
+def lignes_editeur_chemin(parcours, cases_vides=2):
+    """Cases de l'éditeur : les étapes actuelles, puis quelques cases vides pour en ajouter."""
+    etapes = etapes_du_chemin(parcours)
+    return etapes + [None] * max(cases_vides, 1 if not etapes else 0)
+
+
+@transaction.atomic
+def publier_nouveau_chemin(parcours, services_ids, utilisateur=None):
+    """
+    Chemin du patient personnalisé (01/12/2026) : Accueil, puis les services
+    choisis, dans l'ordre. Nouvelle version publiée ; les tickets déjà émis
+    gardent la leur (règles Trello : l'accueil d'abord, jamais la pharmacie).
+    """
+    centre = parcours.centre
+    accueil = Service.objects.filter(centre=centre, est_accueil=True, actif=True).first()
+    if accueil is None:
+        raise ValidationError("Ce centre n'a pas de service d'accueil actif.")
+    ids = [i for i in services_ids if i]
+    if not ids:
+        raise ValidationError("Choisissez au moins un service après l'accueil.")
+    if len(set(ids)) != len(ids):
+        raise ValidationError("Un même service ne peut pas apparaître deux fois dans le chemin.")
+    services = {s.pk: s for s in Service.objects.filter(centre=centre, actif=True, pk__in=ids)}
+    if len(services) != len(ids):
+        raise ValidationError("Choisissez des services en service de ce centre.")
+    for service in services.values():
+        if service.est_pharmacie:
+            raise ValidationError("La pharmacie n'est jamais une étape : chaque service y envoie le patient "
+                                  "s'il le faut.")
+        if service.est_accueil:
+            raise ValidationError("L'accueil est toujours la première étape : inutile de l'ajouter.")
+    if ids == etapes_du_chemin(parcours):
+        raise ValidationError("C'est déjà le chemin actuel : rien n'a changé.")
+    etapes = [accueil] + [services[i] for i in ids]
+    version = parcours.creer_brouillon()
+    version.etapes.all().delete()   # brouillon éventuel commencé ailleurs
+    for ordre, etape in enumerate(etapes, start=1):
+        EtapeParcours.objects.create(version=version, ordre=ordre, service=etape, file=file_pour_le_chemin(etape))
+    version.publier(utilisateur)
+    return version
+
+
 def bornes_sans(parcours, bornes):
     """Bornes en service qui n'affichent pas ce service (réglées sur une sélection sans lui)."""
     if not parcours.actif or not parcours.visible_borne:
