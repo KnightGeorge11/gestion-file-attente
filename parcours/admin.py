@@ -1,3 +1,4 @@
+from django import forms
 from django.contrib import admin, messages
 from django.core.exceptions import ValidationError
 
@@ -124,21 +125,48 @@ class ParcoursAdmin(CentreAdminMixin, admin.ModelAdmin):
             )
 
 
+class EtapesFormSet(forms.BaseInlineFormSet):
+    """Version publiée modifiée par l'administrateur de la plateforme : les règles Trello restent (01/12/2026)."""
+
+    def clean(self):
+        super().clean()
+        if self.instance is None or self.instance.modifiable:
+            return
+        etapes = sorted(
+            (f.cleaned_data for f in self.forms
+             if f.cleaned_data and not f.cleaned_data.get("DELETE") and f.cleaned_data.get("service")),
+            key=lambda d: d.get("ordre") or 0,
+        )
+        if not etapes:
+            raise ValidationError("Le chemin doit garder au moins l'accueil et un service.")
+        if not etapes[0]["service"].est_accueil:
+            raise ValidationError("La première étape doit rester l'accueil.")
+        services = [d["service"].pk for d in etapes]
+        if len(set(services)) != len(services):
+            raise ValidationError("Un même service ne peut pas apparaître deux fois dans le chemin.")
+
+
 class EtapeParcoursInline(admin.TabularInline):
     model = EtapeParcours
     extra = 0
+    formset = EtapesFormSet
 
-    def _modifiable(self, obj):
+    def _modifiable(self, obj, request=None):
+        # Version publiée : modifiable par l'administrateur de la plateforme seulement (01/12/2026).
+        if obj is not None and not obj.modifiable and request is not None:
+            from centres.access import est_administrateur_central
+
+            return est_administrateur_central(request.user)
         return obj is not None and obj.modifiable
 
     def has_add_permission(self, request, obj=None):
-        return self._modifiable(obj) and super().has_add_permission(request, obj)
+        return self._modifiable(obj, request) and super().has_add_permission(request, obj)
 
     def has_change_permission(self, request, obj=None):
-        return self._modifiable(obj) and super().has_change_permission(request, obj)
+        return self._modifiable(obj, request) and super().has_change_permission(request, obj)
 
     def has_delete_permission(self, request, obj=None):
-        return self._modifiable(obj) and super().has_delete_permission(request, obj)
+        return self._modifiable(obj, request) and super().has_delete_permission(request, obj)
 
 
 @admin.register(ParcoursVersion)
@@ -165,6 +193,22 @@ class ParcoursVersionAdmin(CentreAdminMixin, admin.ModelAdmin):
         "publiee_par",
     )
     inlines = (EtapeParcoursInline,)
+
+    def save_formset(self, request, form, formset, change):
+        # Étapes d'une version publiée : l'administrateur de la plateforme peut les
+        # modifier (01/12/2026) ; les tickets qui l'utilisent suivent le nouveau chemin.
+        from centres.access import est_administrateur_central
+
+        if formset.model is not EtapeParcours or not est_administrateur_central(request.user):
+            return super().save_formset(request, form, formset, change)
+        instances = formset.save(commit=False)
+        for etape in formset.deleted_objects:
+            etape._autorise_plateforme = True
+            etape.delete()
+        for etape in instances:
+            etape._autorise_plateforme = True
+            etape.save()
+        formset.save_m2m()
     actions = ("publier",)
 
     def has_add_permission(self, request):

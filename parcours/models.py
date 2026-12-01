@@ -364,6 +364,10 @@ class EtapeParcours(models.Model):
                 )
 
     def _verifier_version_modifiable(self):
+        # L'administrateur de la plateforme peut modifier une version publiée
+        # (décision du 01/12/2026) : l'administration pose ce drapeau pour lui seul.
+        if getattr(self, "_autorise_plateforme", False):
+            return
         version = ParcoursVersion.objects.get(pk=self.version_id)
 
         if not version.modifiable:

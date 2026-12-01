@@ -161,7 +161,3 @@ class CheminsVariesTests(BaseVues):
 
 class CheminsBorneLibreTests(CheminsVariesTests):
     accueil_delivre = False
-
-
-def tearDownModule():
-    print("\nRAPPORT DES CHEMINS\n" + "\n".join(sorted(RAPPORT)))

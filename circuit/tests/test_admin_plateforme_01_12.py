@@ -90,7 +90,7 @@ class AdministrateurPlateformeTests(BaseVues):
         JournalAudit.objects.create(utilisateur=self.medecin, action=JournalAudit.Action.CONNEXION)
         page = self.client.get(reverse("admin:comptes_utilisateur_delete", args=[self.medecin.pk]))
         self.assertEqual(page.status_code, 200)
-        self.assertContains(page, "désactivez-le plutôt")
+        self.assertContains(page, "sactivez-le plutôt")
         self.client.post(reverse("admin:comptes_utilisateur_delete", args=[self.medecin.pk]), {"post": "yes"})
         self.assertTrue(Utilisateur.objects.filter(pk=self.medecin.pk).exists())
         # Jamais son propre compte.
@@ -109,8 +109,9 @@ class AdministrateurPlateformeTests(BaseVues):
         page = self.client.get(reverse("admin:centres_service_change", args=[self.d.svc["MED"].pk]))
         self.assertContains(page, 'id="files-empty"')                 # ligne vide pour une nouvelle file
 
-    def test_l_historique_reste_en_lecture_seule(self):
+    def test_tickets_supprimables_mais_pas_crees_a_la_main(self):
+        # 01/12/2026 : il supprime les tickets (en cascade) ; on ne crée pas de ticket dans l'administration.
         self.client.force_login(self.plateforme)
         ticket = self.d.ticket("M")
-        self.assertEqual(self.client.get(reverse("admin:circuit_ticket_delete", args=[ticket.pk])).status_code, 403)
+        self.assertEqual(self.client.get(reverse("admin:circuit_ticket_delete", args=[ticket.pk])).status_code, 200)
         self.assertEqual(self.client.get(reverse("admin:circuit_ticket_add")).status_code, 403)

@@ -209,9 +209,16 @@ class AdministrationRangeeTests(BaseVues):
         # L'historique reste en lecture seule : « Voir » seulement.
         ticket = self.d.ticket("M")
         tickets = self.client.get(reverse("admin:circuit_ticket_changelist"))
-        self.assertContains(tickets, f'href="{reverse("admin:circuit_ticket_change", args=[ticket.pk])}">Voir</a>')
-        self.assertNotContains(tickets, ">Supprimer</a>")
-        self.assertNotContains(tickets, ">Modifier</a>")
+        # 01/12/2026 : l'administrateur de la plateforme modifie et supprime aussi les tickets.
+        self.assertContains(tickets, f'href="{reverse("admin:circuit_ticket_change", args=[ticket.pk])}">Modifier</a>')
+        self.assertContains(tickets, f'href="{reverse("admin:circuit_ticket_delete", args=[ticket.pk])}">Supprimer</a>')
+        # Le journal d'audit, lui, reste en consultation seulement.
+        from audit.models import JournalAudit
+
+        JournalAudit.objects.create(action="CONNEXION")
+        journal = self.client.get(reverse("admin:audit_journalaudit_changelist"))
+        self.assertContains(journal, ">Voir</a>")
+        self.assertNotContains(journal, ">Supprimer</a>")
         # Toutes les listes s'ouvrent avec la colonne « Actions ».
         for modele in admin_django.site._registry:
             nom = f"admin:{modele._meta.app_label}_{modele._meta.model_name}_changelist"
