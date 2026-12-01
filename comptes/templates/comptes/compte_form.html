@@ -56,7 +56,7 @@
     <p class="discret" style="margin:4px 0 0">Coché automatiquement selon le rôle. Aucun service coché : tous les services du centre (direction, responsables).</p>
     {% for e in form.services.errors %}<p class="texte-alerte">{{ e }}</p>{% endfor %}
 
-    {# Salle : médecins seulement (annoncée à l'écran : « M 0 0 1, Médecin, Salle 1 »). #}
+    {# Salle : médecins seulement (annoncée à l'écran : « Ticket M 1, Médecin, Salle 1 »). #}
     <div id="champ-salle">
     <label for="{{ form.salle.id_for_label }}">Salle du médecin <span class="discret">(facultatif, annoncée à l'écran : « Salle 1 »)</span></label>
     <input id="{{ form.salle.id_for_label }}" name="salle" maxlength="50" value="{{ form.salle.value|default:'' }}" placeholder="ex. Salle 1">

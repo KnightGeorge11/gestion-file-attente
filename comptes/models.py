@@ -4,7 +4,7 @@ from django.db import models
 from django.core.exceptions import ValidationError
 
 
-# Seuls les médecins reçoivent dans une salle annoncée à l'écran (« M 0 0 1,
+# Seuls les médecins reçoivent dans une salle annoncée à l'écran (« Ticket M 1,
 # Médecin, Salle 1 ») ; aucun autre rôle n'a de salle (décision du 27/11/2026).
 ROLES_AVEC_SALLE = ("Médecin",)
 

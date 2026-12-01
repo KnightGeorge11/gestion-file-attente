@@ -49,6 +49,14 @@ def static_v(chemin):
     return url
 
 
+@register.filter
+def texte_annonce(appel):
+    """Texte de l'annonce vocale d'un appel : « Ticket M 1, Médecin, Salle 2 » (01/12/2026)."""
+    from circuit.annonce_vocale import texte_annonce as texte
+
+    return texte(appel)
+
+
 @register.simple_tag
 def icone(nom, classe=""):
     """Icône du sprite local : {% icone "tickets" %}."""

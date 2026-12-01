@@ -3,7 +3,7 @@ Annonce vocale des appels, fabriquée par le serveur (décision du 21/11/2026).
 
 Les navigateurs des TV Android (TV Bro, Puffin TV… : moteur WebView) n'ont
 pas de synthèse vocale : la voix ne peut pas venir de la TV. Le serveur
-fabrique donc un fichier audio (« M 0 0 1, Médecin, 1 ») avec
+fabrique donc un fichier audio (« Ticket M 1, Médecin, Salle 2 ») avec
 une voix française installée sur la machine, sans Internet, et l'écran le
 joue. Les fichiers sont gardés en cache (un par texte).
 
@@ -46,13 +46,20 @@ $voix.Dispose()
 """
 
 
+def numero_parle(numero):
+    """
+    « M001 » → « Ticket M 1 » (décision du 01/12/2026, remplace « M 0 0 1 ») :
+    le mot « ticket », la lettre, puis le nombre sans les zéros de tête.
+    """
+    lettres = "".join(c for c in numero if not c.isdigit()).strip()
+    chiffres = "".join(c for c in numero if c.isdigit())
+    nombre = str(int(chiffres)) if chiffres else ""
+    return " ".join(morceau for morceau in ("Ticket", lettres, nombre) if morceau)
+
+
 def texte_annonce(appel):
-    """
-    « M 0 0 1, Médecin, 1 » (décision du 21/11/2026) : le numéro du ticket
-    caractère par caractère, le service, puis la salle du médecin. Sans le
-    mot « ticket ».
-    """
-    texte = f"{' '.join(appel.numero_ticket)}, {appel.nom_service}"
+    """« Ticket M 1, Médecin, Salle 2 » : le numéro, le service, puis la salle du médecin."""
+    texte = f"{numero_parle(appel.numero_ticket)}, {appel.nom_service}"
     if appel.poste:
         texte += f", {appel.poste}"
     return texte
