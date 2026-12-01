@@ -25,11 +25,11 @@ from comptes.models import AffectationService, AffectationUtilisateur, Utilisate
 AGENTS = [
     # identifiant, rôle, services (vide = tous)
     ("accueil", "Accueil", ["ACC"]),
-    ("infirmier", "Infirmerie", ["INF"]),
+    ("infirmier", "Soignant", ["INF"]),
     ("medecin1", "Médecin", ["MED"]),
     ("medecin2", "Médecin", ["MED"]),
-    ("dentiste", "Dentiste", ["DEN"]),
-    ("echographie", "Échographie", ["ECH"]),
+    ("dentiste", "Soignant", ["DEN"]),
+    ("echographie", "Soignant", ["ECH"]),
     ("pharmacie", "Pharmacie", ["PHA"]),
     ("direction", "Direction", []),
     ("responsable", "Responsable", ["ACC"]),

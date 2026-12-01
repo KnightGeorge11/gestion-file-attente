@@ -14,7 +14,7 @@ from centres.access import est_administrateur_central
 from core.memo import memorise
 
 from .models import AffectationService, AffectationUtilisateur
-from .presence import ROLE_ACCUEIL, ROLE_RELAIS_ACCUEIL, relais_accueil
+from .presence import ROLE_ACCUEIL, relais_accueil
 
 
 def _codes(permissions):
@@ -100,7 +100,9 @@ def a_droit(utilisateur, permission, centre, service=None):
     if service is not None and not service.est_accueil:
         return False
     # Droits de l'accueil (orienter les demandes, annuler un ticket…) pendant le relais.
-    if not (affectation.groupe_id and affectation.groupe.name == ROLE_RELAIS_ACCUEIL):
+    from .presence import est_relais_possible
+
+    if not est_relais_possible(affectation):
         return False
     if permission not in permissions_role(ROLE_ACCUEIL):
         return False

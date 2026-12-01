@@ -119,7 +119,25 @@ def deconnecter_partout(utilisateur):
 
 
 ROLE_ACCUEIL = "Accueil"
-ROLE_RELAIS_ACCUEIL = "Infirmerie"
+ROLE_RELAIS_ACCUEIL = "Infirmerie"   # ancien rôle, gardé pour les anciens comptes
+
+
+def est_relais_possible(affectation):
+    """
+    Peut remplacer l'accueil : l'infirmerie. Depuis le rôle « Soignant »
+    (01/12/2026), c'est un soignant dont un service coché est l'infirmerie
+    (un dentiste ou un échographiste ne remplace pas l'accueil).
+    """
+    if affectation is None or not affectation.groupe_id:
+        return False
+    if affectation.groupe.name == ROLE_RELAIS_ACCUEIL:
+        return True
+    if affectation.groupe.name != "Soignant":
+        return False
+    from django.db.models import Q
+
+    return affectation.services_autorises.filter(
+        Q(service__code__iexact="INF") | Q(service__nom__iexact="Infirmerie")).exists()
 
 
 def accueil_connecte(centre):
@@ -149,9 +167,7 @@ def relais_accueil(affectation, centre):
     l'accueil (file de l'accueil, validation, demandes « Autre »).
     """
     return bool(
-        affectation is not None
-        and affectation.groupe_id
-        and affectation.groupe.name == ROLE_RELAIS_ACCUEIL
+        est_relais_possible(affectation)
         and (not accueil_connecte(centre) or _tient_un_ticket_de_l_accueil(affectation, centre))
     )
 

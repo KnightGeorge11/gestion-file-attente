@@ -34,10 +34,10 @@ NOMBRE_PAR_SERVICE = 2
 # préfixe de l'identifiant, rôle, code du service (None = tout le centre)
 COMPTES = [
     ("accueil", "Accueil", "ACC"),
-    ("infirmier", "Infirmerie", "INF"),
+    ("infirmier", "Soignant", "INF"),
     ("medecin", "Médecin", "MED"),
-    ("dentiste", "Dentiste", "DEN"),
-    ("echographie", "Échographie", "ECH"),
+    ("dentiste", "Soignant", "DEN"),
+    ("echographie", "Soignant", "ECH"),
     ("pharmacie", "Pharmacie", "PHA"),
     ("chef", "Médecin en chef", None),   # un seul ; demandes « Autre » (décision du 23/11/2026)
     ("direction", "Direction", None),

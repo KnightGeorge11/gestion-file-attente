@@ -27,6 +27,11 @@ ROLES = {
         # obligatoire et historisée (décision du 20/11/2026).
         "parcours.deroger_quota",
     ],
+    # Soignant (décision du 01/12/2026) : remplace Infirmerie, Dentiste et
+    # Échographie, qui avaient exactement les mêmes droits ; le service coché
+    # dit où il travaille. Les trois anciens rôles restent créés (anciens
+    # comptes, scripts) mais ne sont plus proposés à la création d'un compte.
+    "Soignant": SOINS,
     "Infirmerie": SOINS,
     "Médecin": SOINS,
     "Dentiste": SOINS,

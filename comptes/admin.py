@@ -8,7 +8,7 @@ from centres.access import est_administrateur_central
 from django.utils import timezone
 from django.utils.html import format_html
 
-from core.admin import CentreAdminMixin, ListeLisibleMixin, centres_administres, etat_actif, pastille
+from core.admin import CentreAdminMixin, ListeLisibleMixin, centres_administres, etat_actif, oui_non, pastille
 
 from .models import (
     Utilisateur,
@@ -137,6 +137,30 @@ class AffectationUtilisateurInline(admin.TabularInline):
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
 
+class _CasePlateforme:
+    """
+    Type de compte remplacé par une case (01/12/2026) : « Administrateur de la
+    plateforme ». Administrateur de centre ou agent se déduit du rôle.
+    """
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if "admin_plateforme" in self.fields and self.instance is not None and self.instance.pk:
+            self.fields["admin_plateforme"].initial = (
+                self.instance.type_compte == Utilisateur.TypeCompte.ADMINISTRATEUR)
+
+
+def _formulaire_avec_case(base):
+    from django import forms
+
+    return type(f"{base.__name__}Plateforme", (_CasePlateforme, base), {
+        "admin_plateforme": forms.BooleanField(
+            label="Administrateur de la plateforme", required=False,
+            help_text="Tous les centres et l'administration. Sinon : administrateur de centre ou agent, "
+                      "selon le rôle choisi en bas de la fiche."),
+    })
+
+
 @admin.register(Utilisateur)
 class UtilisateurAdmin(ListeLisibleMixin, UserAdmin):
     aide_liste = ("Comptes du personnel : chacun se connecte avec son compte. Le rôle et les services se règlent dans "
@@ -184,7 +208,7 @@ class UtilisateurAdmin(ListeLisibleMixin, UserAdmin):
     fieldsets = (
         (None, {"fields": ("username", "password")}),
         ("Identité", {"fields": ("first_name", "last_name", "telephone", "email")}),
-        ("Accès", {"fields": ("type_compte", "is_active"),
+        ("Accès", {"fields": ("admin_plateforme", "is_active"),
                    "description": "Un compte quitté est désactivé (case « Actif » décochée), jamais supprimé."}),
         ("Avancé (plateforme)", {"fields": ("is_staff", "is_superuser", "groups", "user_permissions",
                                             "last_login", "date_joined"), "classes": ("collapse",)}),
@@ -192,7 +216,7 @@ class UtilisateurAdmin(ListeLisibleMixin, UserAdmin):
 
     add_fieldsets = (
         (None, {"classes": ("wide",), "fields": ("username", "password1", "password2")}),
-        ("Identité", {"fields": ("first_name", "last_name", "telephone", "type_compte")}),
+        ("Identité", {"fields": ("first_name", "last_name", "telephone", "admin_plateforme")}),
     )
 
     inlines = (AffectationUtilisateurInline,)
@@ -200,7 +224,33 @@ class UtilisateurAdmin(ListeLisibleMixin, UserAdmin):
 
     # Champs donnant des droits transversaux : modifiables uniquement par
     # l'administrateur central (pas d'élévation de privilèges).
-    CHAMPS_SENSIBLES = ("is_superuser", "is_staff", "type_compte", "groups", "user_permissions")
+    CHAMPS_SENSIBLES = ("is_superuser", "is_staff", "admin_plateforme", "groups", "user_permissions")
+
+    form = _formulaire_avec_case(UserAdmin.form)
+
+    @admin.display(description="Administrateur de la plateforme")
+    def admin_plateforme(self, obj):
+        # Affichage en lecture seule (administrateur de centre).
+        return oui_non(obj is not None and obj.type_compte == Utilisateur.TypeCompte.ADMINISTRATEUR)
+    add_form = _formulaire_avec_case(UserAdmin.add_form)
+
+    def save_related(self, request, form, formsets, change):
+        # Rôles enregistrés d'abord : le type du compte en dépend.
+        super().save_related(request, form, formsets, change)
+        if "admin_plateforme" not in form.cleaned_data or not est_administrateur_central(request.user):
+            return
+        compte = form.instance
+        if form.cleaned_data["admin_plateforme"]:
+            voulu = Utilisateur.TypeCompte.ADMINISTRATEUR
+        elif compte.affectations.filter(actif=True, groupe__name="Administrateur de centre").exists():
+            voulu = Utilisateur.TypeCompte.ADMIN_CENTRE
+        else:
+            voulu = Utilisateur.TypeCompte.AGENT
+        if compte.pk == request.user.pk and voulu != Utilisateur.TypeCompte.ADMINISTRATEUR:
+            return   # jamais se retirer soi-même la plateforme par erreur
+        if compte.type_compte != voulu:
+            compte.type_compte = voulu
+            compte.save()
 
     def get_queryset(self, request):
         # Rôles affichés dans la liste sans une requête par compte.

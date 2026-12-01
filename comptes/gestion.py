@@ -30,7 +30,11 @@ SERVICE_DU_ROLE = {
     "Dentiste": lambda s: s.code.upper() == "DEN" or s.nom.lower() == "dentiste",
     "Échographie": lambda s: s.code.upper() == "ECH" or s.nom.lower() == "échographie",
 }
+# Soignant : le service n'est pas deviné, il est obligatoire (01/12/2026).
+SERVICE_DU_ROLE["Soignant"] = lambda s: False
 ROLES_AVEC_SERVICE = set(SERVICE_DU_ROLE)
+# Anciens rôles remplacés par « Soignant » : plus proposés (01/12/2026).
+ROLES_ANCIENS = {"Infirmerie", "Dentiste", "Échographie"}
 from .models import ROLES_AVEC_SALLE  # noqa: E402,F401  (médecins seulement)
 
 # Lettres et chiffres faciles à lire et à dicter (ni 0/O, ni 1/l/I).
@@ -49,7 +53,7 @@ def roles_attribuables(utilisateur):
     """Rôles proposés : tous pour la plateforme ; sans « Administrateur de centre » pour un centre."""
     from .management.commands.initialiser_roles import ROLES
 
-    roles = Group.objects.filter(name__in=ROLES)
+    roles = Group.objects.filter(name__in=ROLES).exclude(name__in=ROLES_ANCIENS)
     if not est_administrateur_central(utilisateur):
         roles = roles.exclude(name=ROLE_ADMIN_CENTRE)
     ordre = list(ROLES)
