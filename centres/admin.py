@@ -150,14 +150,15 @@ class FileAttenteInline(admin.TabularInline):
 class ServiceForm(forms.ModelForm):
     # Chemin du patient décidé dès la création du service (30/11/2026) : sans
     # cela, le service n'avait pas de bouton à la borne. Pas de choix par
-    # défaut : un service atteint seulement par transfert (ex. laboratoire)
-    # ne doit pas avoir de bouton. Les parcours de Trello (M, D, E, I) ne
+    # défaut : un service sans bouton (ex. laboratoire) ne reçoit des patients
+    # que s'il est ajouté au chemin d'un autre service (le seul transfert
+    # entre services va à la pharmacie, 02/12/2026). Les parcours de Trello (M, D, E, I) ne
     # sont pas touchés : seul le nouveau service reçoit un chemin.
     A_LA_BORNE = (
         ("", "— Choisir —"),
         ("oui", "Oui : Accueil → ce service"),
         ("infirmerie", "Oui, en passant par l'infirmerie : Accueil → Infirmerie → ce service"),
-        ("non", "Non : seulement par transfert depuis un autre service"),
+        ("non", "Non : pas de bouton à la borne (à ajouter plus tard au chemin d'un autre service, page Borne)"),
     )
     a_la_borne = forms.ChoiceField(
         label="À la borne ?", choices=A_LA_BORNE, required=False,

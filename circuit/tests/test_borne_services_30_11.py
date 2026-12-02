@@ -81,7 +81,7 @@ class BorneServicesTests(BaseVues):
         kine = Service.objects.create(centre=self.d.centre, code="KIN", nom="Kinésithérapie", ordre=50)
         self.assertIn(kine, services_sans_bouton(self.d.centre))
         page = self.client.get(reverse("circuit:bornes"))
-        self.assertContains(page, "Seulement par transfert")
+        self.assertContains(page, "Pas de bouton à la borne")
         self.assertNotContains(page, "encart attention")   # un état normal, pas une alerte
         self.assertContains(page, 'aria-label="Kinésithérapie à la borne"')   # interrupteur éteint (30/11)
         self.client.post(reverse("circuit:borne_service_ajouter"), {"nom": "Kinésithérapie"})

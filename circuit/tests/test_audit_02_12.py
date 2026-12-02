@@ -195,3 +195,19 @@ class GroupeQuatreTests(BaseVues):
         self.client.force_login(plateforme)
         page = self.client.get(reverse("admin:comptes_utilisateur_changelist") + "?soignant_sans_service=1")
         self.assertEqual([u.username for u in page.context["cl"].result_list], ["soin_sans"])
+
+
+class TexteSansBoutonTests(BaseVues):
+    """« Non » à la borne : le texte ne promet plus un transfert qui n'existe pas (02/12/2026)."""
+
+    def test_choix_non_dit_la_verite(self):
+        from centres.admin import ServiceForm
+
+        libelle = dict(ServiceForm.A_LA_BORNE)["non"]
+        self.assertNotIn("transfert", libelle)
+        self.assertIn("chemin d'un autre service", libelle)
+        plateforme = Utilisateur.objects.create_superuser("plateforme6", password="mot-de-passe-1")
+        self.connecter(plateforme, self.d.centre)
+        page = self.client.get(reverse("circuit:bornes"))
+        self.assertNotContains(page, "atteint que par transfert")
+        self.assertContains(page, "chemin d'un autre service")

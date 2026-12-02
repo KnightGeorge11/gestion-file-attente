@@ -19,7 +19,7 @@
 {# Un interrupteur par service (exemple B choisi le 30/11/2026) : allumé = le patient le choisit à la borne. #}
 <section class="carte">
     <div class="carte-entete"><h2><span class="titre-icone">{% icone "services" %}</span>Services à la borne</h2></div>
-    <p class="discret">Allumé : le patient choisit ce service à la borne (ticket avec sa lettre, passage d'abord par l'accueil). Éteint : le service n'est atteint que par transfert depuis un autre service.</p>
+    <p class="discret">Allumé : le patient choisit ce service à la borne (ticket avec sa lettre, passage d'abord par l'accueil). Éteint : pas de bouton à la borne ; le service ne reçoit des patients que s'il fait partie du chemin d'un autre service (« Modifier le chemin »).</p>
     <div class="tableau-defilant">
     <table class="liste-interrupteurs">
         <tbody>
@@ -78,7 +78,7 @@
             </td>
         </tr>
         {% endfor %}
-        {# Services sans bouton : éteints, atteints seulement par transfert. #}
+        {# Services sans bouton : éteints, atteints seulement par le chemin d'un autre service (02/12/2026). #}
         {% for service in services_sans_bouton %}
         <tr>
             <td class="col-interrupteur">
@@ -107,7 +107,7 @@
                 {% else %}<span class="interrupteur inactif" aria-hidden="true"></span>{% endif %}
             </td>
             <td><strong>{% icone service|icone_service %} {{ service.nom }}</strong></td>
-            <td class="discret">Seulement par transfert</td>
+            <td class="discret">Pas de bouton à la borne</td>
         </tr>
         {% endfor %}
         {% if not services_borne and not services_sans_bouton %}<tr><td colspan="3" class="vide">Aucun service de soins dans ce centre.</td></tr>{% endif %}
