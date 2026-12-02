@@ -27,7 +27,7 @@
             {% if a.centre_id == centre_actif.pk %}
             <div class="ligne" style="margin-top:8px">
                 {% if peut_gerer_ecrans and affichages %}<button class="principal" name="action" value="regler">{% icone "check" %}Appliquer</button>{% endif %}
-                <button name="action" value="arreter">{% icone "croix" %}Arrêter l'affichage</button>
+                {% if peut_gerer_ecrans %}<button name="action" value="arreter">{% icone "croix" %}Arrêter l'affichage</button>{% endif %}
             </div>
             {% elif not a.centre_id %}
             <button class="principal large" name="action" value="afficher" {% if not a.en_ligne %}disabled title="L'écran est hors ligne : allumez la TV"{% endif %}>{% icone "ecran" %}Afficher les appels ici</button>

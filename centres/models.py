@@ -106,6 +106,11 @@ class Centre(models.Model):
         # pages du centre en erreur (relecture du 23/11/2026).
         from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+        # Code en majuscules, comme dans Réglages : « tam » et « TAM » ne
+        # coexistent plus (audit du 02/12/2026).
+        self.code = (self.code or "").strip().upper()
+        if self.code and Centre.objects.filter(code__iexact=self.code).exclude(pk=self.pk).exists():
+            raise ValidationError({"code": f"Le code « {self.code} » est déjà utilisé par un autre centre."})
         self.fuseau_horaire = (self.fuseau_horaire or "").strip()
         try:
             ZoneInfo(self.fuseau_horaire)

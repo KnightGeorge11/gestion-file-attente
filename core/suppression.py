@@ -65,8 +65,14 @@ def plan(objs):
                     blocages.append(f"« {obj} » apparaît dans le journal d'audit, qui reste protégé : "
                                     "il ne peut pas être supprimé. Désactivez-le plutôt.")
                 continue
-            if rel.on_delete is models.SET_NULL:
-                a_vider.append((rel.related_model, rel.field.name, obj.pk))
+            if rel.on_delete is models.SET_NULL or (
+                    rel.field.null and not rel.related_model._meta.label.startswith("circuit.")):
+                # Lien facultatif : on le vide, on ne supprime pas ce qui pointe
+                # (audit du 02/12/2026 : supprimer l'« agent désigné » d'un service
+                # supprimait le service, ses files, ses parcours et ses tickets).
+                # Le suivi des tickets (circuit) reste supprimé ticket entier.
+                if enfants.exists():
+                    a_vider.append((rel.related_model, rel.field.name, obj.pk))
                 continue
             for enfant in enfants.iterator():
                 visiter(enfant)
@@ -89,26 +95,34 @@ def plan(objs):
             break
         for version in a_supprimer:
             visiter(version)
-    blocages += droits_manquants(ordre)
+    blocages += droits_manquants(ordre, a_vider)
     return ordre, a_vider, blocages
 
 
-def droits_manquants(ordre):
+def droits_manquants(ordre, a_vider=()):
     """
-    Tables que le compte de la base ne peut pas vider (01/12/2026). Sur le
-    serveur, l'hébergeur retire à l'application le droit de supprimer le suivi
-    des tickets : on refuse alors proprement au lieu d'une erreur 500.
+    Tables que le compte de la base ne peut pas vider ou modifier (01/12/2026).
+    Sur le serveur, l'hébergeur retire à l'application le droit de supprimer le
+    suivi des tickets : on refuse alors proprement au lieu d'une erreur 500.
+    Vérifie aussi les tables de liaison et les liens à vider (audit du 02/12/2026).
     """
-    tables = {}
+    besoins = {}
     for obj in ordre:
-        tables.setdefault(obj._meta.db_table, obj._meta.verbose_name_plural)
+        besoins.setdefault((obj._meta.db_table, "DELETE"), obj._meta.verbose_name_plural)
+        for liaison, _nom in _liens_m2m(obj):
+            besoins.setdefault((liaison._meta.db_table, "DELETE"), obj._meta.verbose_name_plural)
+    for modele, _champ, _pk in a_vider:
+        besoins.setdefault((modele._meta.db_table, "UPDATE"), modele._meta.verbose_name_plural)
     manquants = []
     with connection.cursor() as curseur:
-        for table, nom in tables.items():
-            curseur.execute("SELECT has_table_privilege(current_user, %s, 'DELETE')", [table])
+        for (table, droit), nom in besoins.items():
+            curseur.execute("SELECT has_table_privilege(current_user, %s, %s)", [table, droit])
             if not curseur.fetchone()[0]:
-                manquants.append(f"Les {nom} ne peuvent pas être supprimés sur ce serveur : la base ne le permet pas "
-                                 "(droits réglés par l'hébergeur). Rien n'a été supprimé.")
+                verbe = "supprimés" if droit == "DELETE" else "modifiés"
+                message = (f"Les {nom} ne peuvent pas être {verbe} sur ce serveur : la base ne le permet pas "
+                           "(droits réglés par l'hébergeur). Rien n'a été supprimé.")
+                if message not in manquants:
+                    manquants.append(message)
     return manquants
 
 

@@ -140,6 +140,14 @@
         envoye = true;
         const bouton = document.getElementById("bouton-imprimer");
         bouton.classList.add("en-cours");
+        // Plus de retour pendant l'envoi : sinon le patient changeait de service et
+        // recevait le ticket du premier choix (audit du 02/12/2026).
+        document.getElementById("retour").hidden = true;
+    });
+    // Page revenue du cache du navigateur (touche Retour dans Chrome) : on la
+    // recharge, sinon la borne restait figée (audit du 02/12/2026).
+    window.addEventListener("pageshow", function (e) {
+        if (e.persisted) { window.location.reload(); }
     });
 
     // Retour automatique à l'accueil de la borne après 45 s sans action.

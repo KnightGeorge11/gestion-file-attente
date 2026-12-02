@@ -185,7 +185,7 @@ class Command(BaseCommand):
 
         for rang, libelle in enumerate(MOTIFS_AUTRE_PAR_DEFAUT, start=1):
             # Tolère d'éventuels doublons déjà saisis : on ne recrée rien.
-            motif = MotifDemande.objects.filter(centre=centre, libelle=libelle).order_by("pk").first()
+            motif = MotifDemande.objects.filter(centre=centre, libelle__iexact=libelle).order_by("pk").first()
             cree = motif is None
             if cree:
                 motif = MotifDemande.objects.create(centre=centre, libelle=libelle, ordre=rang)

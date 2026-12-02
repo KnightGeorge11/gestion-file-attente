@@ -13,7 +13,7 @@
     </div>
 </header>
 {# La version permet au serveur de faire recharger une page ouverte avant une mise à jour. #}
-<div id="zone-appels" hx-get="{{ url_appels }}?v={{ version_ecrans }}{% if affichage %}&affichage={{ affichage.pk }}{% endif %}" hx-trigger="load, every 3s" hx-swap="innerHTML"></div>
+<div id="zone-appels" hx-get="{{ url_appels }}?v={{ version_ecrans }}&c={{ centre.pk }}{% if affichage %}&affichage={{ affichage.pk }}{% endif %}" hx-trigger="load, every 3s" hx-swap="innerHTML"></div>
 <footer class="ecran-pied">
     <span>{% icone "info" %} Gardez votre ticket et surveillez cet écran : votre numéro s'affiche quand un service vous appelle.</span>
     <span>Merci de votre patience</span>
@@ -24,7 +24,9 @@
 <script>
 (function () {
     let contexte = null;
-    let dernierId = null;
+    // Appels déjà vus (audit du 02/12/2026 : avant, seul le plus grand numéro était
+    // retenu, et un appel validé juste après un autre n'était jamais annoncé).
+    let vus = null;
     const bouton = document.getElementById("activer-son");
     function memoriser(valeur) {
         try { localStorage.setItem("ecran-son", valeur); } catch (e) {}
@@ -81,14 +83,20 @@
     const urlAnnonce = "{% url 'circuit:ecran_annonce' 0 %}";
     let fileAnnonces = Promise.resolve();
     function attendre(ms) { return new Promise(function (fin) { setTimeout(fin, ms); }); }
+    let enonce = null;   // gardé ici : sinon Chrome oublie l'énoncé et « fin » n'arrive jamais
     function parler(texte) {
         if (!("speechSynthesis" in window)) return Promise.resolve();
         return new Promise(function (fin) {
-            const message = new SpeechSynthesisUtterance(texte);
-            message.lang = "fr-FR";
-            message.onend = fin; message.onerror = fin;
-            window.speechSynthesis.speak(message);
+            window.speechSynthesis.cancel();
+            enonce = new SpeechSynthesisUtterance(texte);
+            enonce.lang = "fr-FR";
+            enonce.onend = fin; enonce.onerror = fin;
+            window.speechSynthesis.speak(enonce);
         });
+    }
+    // Une annonce ne bloque jamais les suivantes : 15 s au plus (audit du 02/12/2026).
+    function auPlus(promesse, ms) {
+        return Promise.race([promesse, attendre(ms)]).catch(function () {});
     }
     function jouerAnnonce(id) {
         return fetch(urlAnnonce.replace("/0/", "/" + id + "/"), {credentials: "same-origin"})
@@ -106,9 +114,11 @@
         appels.forEach(function (appel, rang) {
             fileAnnonces = fileAnnonces.then(function () { return attendre(rang ? 400 : 800); }).then(function () {
                 if (voixServeur && contexte && contexte.state === "running") {
-                    return jouerAnnonce(appel.id).catch(function () { return parler(appel.texte); });
+                    // Fichier du serveur, sinon la voix du navigateur ; 15 s au plus chacun.
+                    return Promise.race([jouerAnnonce(appel.id), attendre(15000)])
+                        .catch(function () { return auPlus(parler(appel.texte), 15000); });
                 }
-                return parler(appel.texte);
+                return auPlus(parler(appel.texte), 15000);
             });
         });
     }
@@ -128,9 +138,8 @@
         const appels = elements.map(function (el) {
             return {el: el, id: Number(el.dataset.appel || el.dataset.appelEnCours), texte: el.dataset.texte};
         });
-        const maximum = appels.reduce(function (m, a) { return Math.max(m, a.id); }, 0);
-        if (dernierId !== null) {
-            const nouveaux = appels.filter(function (a) { return a.id > dernierId; })
+        if (vus !== null) {
+            const nouveaux = appels.filter(function (a) { return !vus.has(a.id); })
                 .sort(function (a, b) { return a.id - b.id; });
             if (nouveaux.length) {
                 // Nouvel appel : animation relancée, carillon et annonce vocale.
@@ -144,7 +153,9 @@
                 }
             }
         }
-        dernierId = dernierId === null ? maximum : Math.max(dernierId, maximum);
+        if (vus === null) vus = new Set();
+        appels.forEach(function (a) { vus.add(a.id); });
+        if (vus.size > 500) vus = new Set(Array.from(vus).slice(-200));
     });
 })();
 </script>

@@ -13,7 +13,7 @@ from django.contrib.auth.models import Permission
 from centres.access import est_administrateur_central
 from core.memo import memorise
 
-from .models import AffectationService, AffectationUtilisateur
+from .models import AffectationService, AffectationUtilisateur, sans_service_autorise
 from .presence import ROLE_ACCUEIL, relais_accueil
 
 
@@ -61,7 +61,10 @@ def service_dans_portee(affectation, service):
     services = memorise(("portee", affectation.pk), lambda: set(
         AffectationService.objects.filter(affectation=affectation).values_list("service_id", flat=True)
     ))
-    return not services or service.pk in services
+    if not services:
+        # Soignant sans service coché : aucun service (audit du 02/12/2026).
+        return not sans_service_autorise(affectation)
+    return service.pk in services
 
 
 def a_droit(utilisateur, permission, centre, service=None):

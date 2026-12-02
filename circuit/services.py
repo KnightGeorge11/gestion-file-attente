@@ -21,6 +21,7 @@ from django.db.models import Max
 from django.utils import timezone
 
 from centres.models import FileAttente, Service
+from comptes.models import salle_lisible
 from core.timeutils import maintenant_centre
 from parcours.models import Parcours, QuotaParcours
 from parcours.quotas import periode_pour, quota_applicable
@@ -318,12 +319,20 @@ def _verrouiller_files_du_ticket(ticket_id):
     ticket. Annulation et clôture verrouillent donc d'abord les files où le
     ticket est présent, pour ne jamais se bloquer mutuellement avec un appel.
     """
-    files = (
-        EntreeFile.objects.filter(passage__ticket_id=ticket_id, statut__in=["EN_ATTENTE", "APPELE", "EN_COURS"])
-        .values_list("file_id", flat=True)
-    )
-    for file_id in sorted(set(files)):
-        _verrouiller_file(file_id)
+    # Relu après chaque tour (audit du 02/12/2026) : si le patient est passé dans
+    # une autre file pendant ce temps, cette file est verrouillée aussi avant le
+    # ticket ; sinon un appel dans la nouvelle file pouvait bloquer l'annulation.
+    verrouillees = set()
+    while True:
+        files = set(
+            EntreeFile.objects.filter(passage__ticket_id=ticket_id, statut__in=["EN_ATTENTE", "APPELE", "EN_COURS"])
+            .values_list("file_id", flat=True)
+        ) - verrouillees
+        if not files:
+            return
+        for file_id in sorted(files):
+            _verrouiller_file(file_id)
+            verrouillees.add(file_id)
 
 
 def _verifier_agent_libre(agent, sauf=None):
@@ -448,7 +457,7 @@ def appeler(file, agent, entree=None, poste=""):
 
     cible.statut = EntreeFile.Statut.APPELE
     cible.agent = agent
-    cible.poste = (poste or "")[:50]
+    cible.poste = salle_lisible(poste)[:50]
     appel = _enregistrer_appel(cible, agent)
 
     passage = cible.passage
@@ -526,6 +535,24 @@ def reintegrer(passage, agent):
     return _ajouter_en_file(passage, passage.file, reintegration=True, agent=agent)
 
 
+def service_du_quota(ticket):
+    """
+    Service où la place de quota est décomptée (audit du 02/12/2026) : celui
+    qui porte le nom du parcours (« Dentiste »), sinon la dernière étape du
+    chemin hors accueil et pharmacie. None si le chemin n'en a pas.
+    """
+    from parcours.simple import meme_nom
+
+    if not ticket.parcours_version_id:
+        return None
+    etapes = [e.service for e in ticket.parcours_version.etapes.select_related("service").order_by("ordre")
+              if not e.service.est_accueil and not e.service.est_pharmacie]
+    for service in etapes:
+        if meme_nom(service.nom, ticket.parcours.libelle_borne):
+            return service.pk
+    return etapes[-1].pk if etapes else None
+
+
 def _consommer_quota(ticket, passage, agent=None):
     """
     Prise en charge dans le service soumis au quota (dentiste) : la place
@@ -538,6 +565,12 @@ def _consommer_quota(ticket, passage, agent=None):
     (décision du 20/11/2026).
     """
     if passage.origine != Passage.Origine.PARCOURS or passage.service.est_accueil:
+        return
+    if not (ticket.parcours_id and ticket.parcours.soumis_quota):
+        return
+    if passage.service_id != service_du_quota(ticket):
+        # Chemin personnalisé (Accueil → Infirmerie → Dentiste) : la place n'est
+        # décomptée qu'au service soumis au quota (audit du 02/12/2026).
         return
     reservation = ticket.reservation_active()
     if reservation is None:
@@ -566,9 +599,8 @@ def prendre_en_charge(entree, agent, oral=False):
     attente : un appel « oral » est enregistré.
     """
     _verrouiller_agent(agent)
-    # Quota du dentiste : le parcours est verrouillé avant la file, dans le
-    # même ordre que emettre_ticket et terminer (parcours, puis file), pour
-    # ne pas se bloquer mutuellement quand une place libérée est reprise.
+    # Quota du dentiste : le parcours est verrouillé avant la file, pour ne pas
+    # se bloquer avec une autre prise en charge qui reprend une place libérée.
     parcours_quota = (
         EntreeFile.objects.filter(
             pk=entree.pk, passage__ticket__parcours__soumis_quota=True,
@@ -750,9 +782,9 @@ def terminer(entree, agent, transferer_pharmacie=False, motif="", derogation=Fal
       sinon le ticket se termine.
     - Avec transfert (décision explicite du service) : un passage pharmacie
       est créé ; le ticket se termine après la pharmacie.
-    - Vers le médecin en chef (médecins seulement, décision du 22/11/2026) :
-      un passage est créé dans sa file ; il termine ensuite le ticket ou
-      l'envoie à la pharmacie. Depuis une étape
+    - Vers le médecin en chef (médecins seulement, décision du 22/11/2026 ;
+      il n'est plus un service depuis le 23/11/2026) : le ticket se termine
+      et le médecin en chef reçoit une notification. Depuis une étape
       intermédiaire, un motif est obligatoire et les étapes restantes ne
       sont pas réalisées (décision du 20/11/2026).
     """
@@ -1248,7 +1280,7 @@ def appeler_visiteur(notification, agent, poste=""):
         service=service,
         numero_ticket=ticket.numero,
         nom_service=destination[:100],
-        poste=(poste or "")[:50],
+        poste=salle_lisible(poste)[:50],
         numero_appel=Appel.objects.filter(ticket=ticket).count() + 1,
         mode=Appel.Mode.ECRAN,
         agent=agent,

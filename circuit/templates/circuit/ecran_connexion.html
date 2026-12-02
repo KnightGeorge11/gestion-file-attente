@@ -291,7 +291,12 @@
             reconnecter();
             // Un seul écouteur, même après plusieurs visites de la page (navigation HTMX).
             if (window.__ecransChange) { details.removeEventListener("screenschange", window.__ecransChange); }
-            window.__ecransChange = function () { afficherListe(); reconnecter(); };
+            // Hors de la page Écran, la liste n'existe plus : on réaffiche seulement
+            // les appels sur l'écran rebranché (audit du 02/12/2026).
+            window.__ecransChange = function () {
+                if (document.getElementById("nombre-ecrans")) { afficherListe(); }
+                reconnecter();
+            };
             details.addEventListener("screenschange", window.__ecransChange);
         }).catch(function () {
             notifier("Autorisation refusée : le navigateur ne peut pas voir les écrans. Autorisez « Gestion des fenêtres » pour ce site, puis réessayez.", "error");

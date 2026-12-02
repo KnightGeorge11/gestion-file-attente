@@ -369,15 +369,21 @@ def borne_reimprimer(request, ticket_id):
     if poste is None:
         return redirect("circuit:borne")
     ticket = _ticket_de_la_borne(poste, ticket_id)
-    with transaction.atomic():
-        # Verrou sur le ticket : deux appuis sur « Réessayer » n'impriment
-        # qu'une fois (le second voit l'impression réussie du premier).
-        Ticket.objects.select_for_update().filter(pk=ticket.pk).first()
-        if (
-            _etat_impression(ticket, poste) == "echec"
-            and timezone.now() - ticket.date_emission < timedelta(minutes=3)
-        ):
-            imprimer_ticket(ticket, poste, _personnes_devant(ticket))
+    # Deux appuis sur « Réessayer » n'impriment qu'une fois. Plus de verrou sur le
+    # ticket pendant l'impression (jusqu'à 4 s par imprimante injoignable) : appeler
+    # ou annuler ce ticket n'attend plus (audit du 02/12/2026).
+    from django.core.cache import cache
+
+    cle = f"circuit:reimpression:{ticket.pk}"
+    if cache.add(cle, True, 30):
+        try:
+            if (
+                _etat_impression(ticket, poste) == "echec"
+                and timezone.now() - ticket.date_emission < timedelta(minutes=3)
+            ):
+                imprimer_ticket(ticket, poste, _personnes_devant(ticket))
+        finally:
+            cache.delete(cle)
     return redirect("circuit:borne_ticket", ticket.pk)
 
 
@@ -670,19 +676,19 @@ def _appareil_tv(request, creer=False):
         pass
     maintenant = timezone.now()
     ip = adresse_client(request)
+    if appareil is None and ip:
+        # Même adresse, vue depuis moins d'un jour : c'est la même TV (cookie perdu
+        # ou refusé). On la reprend au lieu de créer un nouvel écran à chaque visite
+        # (relecture du 23/11/2026), même déjà choisie pour un centre : sinon une TV
+        # sans cookie se rechargeait sans fin (audit du 02/12/2026).
+        appareil = AppareilEcran.objects.select_related("centre").filter(
+            adresse_ip=ip, derniere_activite__gte=maintenant - timedelta(days=1),
+        ).order_by("-derniere_activite").first()
+        if appareil is not None:
+            request._tv_nouveau = appareil   # on lui redonne son cookie
     if appareil is None:
         if not creer:
             return None
-        # Même adresse, écran encore libre, ouvert depuis moins d'un jour : c'est
-        # la même TV (cookie perdu ou refusé). On la reprend au lieu de créer un
-        # nouvel écran à chaque visite (relecture du 23/11/2026).
-        appareil = (
-            AppareilEcran.objects.filter(
-                adresse_ip=ip, centre__isnull=True,
-                derniere_activite__gte=maintenant - timedelta(days=1),
-            ).order_by("-derniere_activite").first()
-            if ip else None
-        )
         if appareil is None:
             codes_pris = set(AppareilEcran.objects.values_list("code", flat=True))
             code = f"{secrets.randbelow(9000) + 1000}"
@@ -755,6 +761,9 @@ def ecran_tv_appels(request):
     """Appels du centre choisi ; écran arrêté depuis la plateforme : retour à l'attente."""
     appareil = _appareil_tv(request)
     if appareil is None or not appareil.centre_id or not appareil.centre.actif:
+        return _vers_tv()
+    if request.GET.get("c") and request.GET["c"] != str(appareil.centre_id):
+        # TV passée à un autre centre : la page se recharge avec son nom et son heure (audit du 02/12/2026).
         return _vers_tv()
     return _page_perimee(request, reverse("ecran_tv")) or _appels_de_l_ecran(
         request, appareil.centre, _affichage_tv(appareil)

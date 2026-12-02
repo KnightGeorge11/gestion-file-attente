@@ -8,6 +8,23 @@ from django.core.exceptions import ValidationError
 # Médecin, Salle 1 ») ; aucun autre rôle n'a de salle (décision du 27/11/2026).
 ROLES_AVEC_SALLE = ("Médecin",)
 
+# Rôles qui n'ont accès qu'aux services cochés (audit du 02/12/2026) : sans
+# service coché, un soignant n'a accès à aucun service (avant : à tous, accueil
+# compris). Les autres rôles gardent « aucun service coché = tout le centre ».
+ROLES_SERVICE_OBLIGATOIRE = ("Soignant",)
+
+
+def sans_service_autorise(affectation):
+    """Vrai si ce rôle exige un service coché (soignant)."""
+    return bool(affectation is not None and affectation.groupe_id
+                and affectation.groupe.name in ROLES_SERVICE_OBLIGATOIRE)
+
+
+def salle_lisible(salle):
+    """« 1 » → « Salle 1 » : annoncé « Médecin, Salle 1 » et non « Médecin, 1 » (audit du 02/12/2026)."""
+    salle = " ".join((salle or "").split())
+    return f"Salle {salle}" if salle.isdigit() else salle
+
 
 def a_une_salle(affectation):
     return bool(affectation is not None and affectation.groupe_id and affectation.groupe.name in ROLES_AVEC_SALLE)
@@ -220,3 +237,23 @@ class AffectationService(models.Model):
 
     def __str__(self):
         return f"{self.affectation} - {self.service}"
+
+
+def synchroniser_type_compte(utilisateur_id):
+    """
+    Agent ou administrateur de centre, déduit des affectations actives
+    (audit du 02/12/2026). Avant, une affectation modifiée depuis « Centres et
+    services des comptes » laissait l'ancien type. L'administrateur de la
+    plateforme n'est jamais touché ici (c'est sa case qui décide).
+    """
+    compte = Utilisateur.objects.filter(pk=utilisateur_id).first()
+    if compte is None or compte.type_compte == Utilisateur.TypeCompte.ADMINISTRATEUR:
+        return
+    voulu = (
+        Utilisateur.TypeCompte.ADMIN_CENTRE
+        if compte.affectations.filter(actif=True, groupe__name="Administrateur de centre").exists()
+        else Utilisateur.TypeCompte.AGENT
+    )
+    if compte.type_compte != voulu:
+        compte.type_compte = voulu
+        compte.save()

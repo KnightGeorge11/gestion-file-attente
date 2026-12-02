@@ -1,4 +1,5 @@
 
+from django import forms
 from django.contrib import admin
 from django.contrib.auth.admin import GroupAdmin, UserAdmin
 from django.contrib.auth.models import Group, Permission
@@ -11,9 +12,11 @@ from django.utils.html import format_html
 from core.admin import CentreAdminMixin, ListeLisibleMixin, centres_administres, etat_actif, oui_non, pastille
 
 from .models import (
+    ROLES_SERVICE_OBLIGATOIRE,
     Utilisateur,
     AffectationUtilisateur,
     AffectationService,
+    sans_service_autorise,
 )
 
 
@@ -44,9 +47,53 @@ def roles_metier():
     rôles métier, sauf « Administrateur de centre » (réservé à
     l'administrateur de la plateforme).
     """
+    return roles_proposes().exclude(name=ROLE_ADMIN_CENTRE)
+
+
+def roles_proposes():
+    """
+    Rôles proposés dans l'administration, pour la plateforme aussi : sans les
+    anciens rôles remplacés par « Soignant » (audit du 02/12/2026).
+    """
+    from .gestion import ROLES_ANCIENS
     from .management.commands.initialiser_roles import ROLES
 
-    return Group.objects.filter(name__in=ROLES).exclude(name=ROLE_ADMIN_CENTRE)
+    return Group.objects.filter(name__in=ROLES).exclude(name__in=ROLES_ANCIENS)
+
+
+class _ServiceObligatoireFormSet(forms.BaseInlineFormSet):
+    """Soignant : au moins un service coché (audit du 02/12/2026), comme dans la page Comptes."""
+
+    def clean(self):
+        super().clean()
+        affectation = self.instance
+        if not sans_service_autorise(affectation):
+            return
+        services = [f for f in self.forms if f.cleaned_data and not f.cleaned_data.get("DELETE")
+                    and f.cleaned_data.get("service")]
+        if not services:
+            raise forms.ValidationError(
+                f"Rôle « {affectation.groupe.name} » : cochez au moins le service où il travaille "
+                "(sinon il n'a accès à aucun service).")
+
+
+class _RoleAvecServiceFormSet(forms.BaseInlineFormSet):
+    """
+    Fiche du compte : pas de champ « services » ici. Un soignant s'y crée donc
+    sans service ; on le refuse avec la marche à suivre (audit du 02/12/2026).
+    """
+
+    def clean(self):
+        super().clean()
+        for f in self.forms:
+            donnees = getattr(f, "cleaned_data", None) or {}
+            groupe = donnees.get("groupe")
+            if donnees.get("DELETE") or groupe is None or groupe.name not in ROLES_SERVICE_OBLIGATOIRE:
+                continue
+            if f.instance.pk is None or not f.instance.services_autorises.exists():
+                f.add_error("groupe", (
+                    f"Rôle « {groupe.name} » : son service est obligatoire. Créez ce compte depuis l'onglet "
+                    "Comptes, ou réglez ses services dans « Centres et services des comptes »."))
 
 
 def comptes_geres(utilisateur):
@@ -82,6 +129,7 @@ def comptes_geres(utilisateur):
 
 class AffectationServiceInline(admin.TabularInline):
     model = AffectationService
+    formset = _ServiceObligatoireFormSet
     extra = 0
 
     def formfield_for_foreignkey(self, db_field, request, **kwargs):
@@ -95,6 +143,7 @@ class AffectationServiceInline(admin.TabularInline):
 
 class AffectationUtilisateurInline(admin.TabularInline):
     model = AffectationUtilisateur
+    formset = _RoleAvecServiceFormSet
     extra = 0
     # Plus l'ancien champ « Role » (Agent / Responsable) : le rôle est le groupe (27/11/2026).
     fields = ("centre", "groupe", "actif")
@@ -129,6 +178,8 @@ class AffectationUtilisateurInline(admin.TabularInline):
         return not self._sa_propre_fiche(request, obj) and super().has_delete_permission(request, obj)
 
     def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if db_field.name == "groupe":
+            kwargs["queryset"] = roles_proposes()   # plus les anciens rôles (02/12/2026)
         if not est_administrateur_central(request.user):
             if db_field.name == "centre":
                 kwargs["queryset"] = centres_administres(request.user, AffectationUtilisateur)
@@ -146,8 +197,8 @@ class _CasePlateforme:
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         if "admin_plateforme" in self.fields and self.instance is not None and self.instance.pk:
-            self.fields["admin_plateforme"].initial = (
-                self.instance.type_compte == Utilisateur.TypeCompte.ADMINISTRATEUR)
+            # Superutilisateur compris (audit du 02/12/2026) : la case dit la vérité.
+            self.fields["admin_plateforme"].initial = est_administrateur_central(self.instance)
 
 
 def _formulaire_avec_case(base):
@@ -231,7 +282,7 @@ class UtilisateurAdmin(ListeLisibleMixin, UserAdmin):
     @admin.display(description="Administrateur de la plateforme")
     def admin_plateforme(self, obj):
         # Affichage en lecture seule (administrateur de centre).
-        return oui_non(obj is not None and obj.type_compte == Utilisateur.TypeCompte.ADMINISTRATEUR)
+        return oui_non(obj is not None and est_administrateur_central(obj))
     add_form = _formulaire_avec_case(UserAdmin.add_form)
 
     def save_related(self, request, form, formsets, change):
@@ -247,9 +298,21 @@ class UtilisateurAdmin(ListeLisibleMixin, UserAdmin):
         else:
             voulu = Utilisateur.TypeCompte.AGENT
         if compte.pk == request.user.pk and voulu != Utilisateur.TypeCompte.ADMINISTRATEUR:
-            return   # jamais se retirer soi-même la plateforme par erreur
+            # Jamais se retirer soi-même la plateforme par erreur ; on le dit (audit du 02/12/2026).
+            from django.contrib import messages
+
+            messages.warning(request, "Vous ne pouvez pas vous retirer vous-même « Administrateur de la "
+                                      "plateforme » : demandez-le à un autre administrateur de la plateforme.")
+            return
+        changes = []
         if compte.type_compte != voulu:
             compte.type_compte = voulu
+            changes.append("type_compte")
+        if voulu != Utilisateur.TypeCompte.ADMINISTRATEUR and compte.is_superuser:
+            # Case décochée : plus de superutilisateur caché derrière « Agent » (audit du 02/12/2026).
+            compte.is_superuser = False
+            changes.append("is_superuser")
+        if changes:
             compte.save()
 
     def get_queryset(self, request):
@@ -378,6 +441,8 @@ class AffectationUtilisateurAdmin(CentreAdminMixin, admin.ModelAdmin):
         return super().has_change_permission(request, obj)
 
     def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if db_field.name == "groupe":
+            kwargs["queryset"] = roles_proposes()   # plus les anciens rôles (02/12/2026)
         champ = super().formfield_for_foreignkey(db_field, request, **kwargs)
         if not est_administrateur_central(request.user):
             if db_field.name == "utilisateur":

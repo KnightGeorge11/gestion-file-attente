@@ -20,7 +20,7 @@ from centres.models import Service
 from comptes.access import utilisateur_peut_acceder_service
 from centres.access import est_administrateur_central
 from comptes.models import Utilisateur
-from comptes.models import ROLES_AVEC_SALLE, a_une_salle  # salle : médecins seulement
+from comptes.models import ROLES_AVEC_SALLE, a_une_salle, salle_lisible  # salle : médecins seulement
 from comptes.permissions import a_droit, affectation_active, appel_limite_aux_autres, voit_autres_seulement
 from core.access import objet_du_centre
 from core.timeutils import maintenant_centre
@@ -538,12 +538,18 @@ def ecran_wifi_choisir(request):
         appareil.save(update_fields=["affichage"])
         messages.success(request, f"« {appareil} » affiche maintenant : {appareil.affichage or 'tous les appels du centre'}.")
     elif request.POST.get("action") == "arreter":
+        # Couper la TV de la salle d'attente : administrateurs seulement (audit du 02/12/2026).
+        if not _peut_gerer_ecrans(request):
+            raise PermissionDenied
         appareil.centre = None
         appareil.affichage = None
         appareil.save(update_fields=["centre", "affichage"])
         messages.success(request, f"Affichage arrêté sur « {appareil} ».")
         journaliser(JournalAudit.Action.MODIFICATION, request.user, centre=centre,
                     details={"ecran_wifi": appareil.code, "action": "arrêt"}, request=request)
+    elif appareil.centre_id == centre.pk and not _peut_gerer_ecrans(request):
+        # Déjà en service ici : un agent ne change pas ce qu'elle affiche (audit du 02/12/2026).
+        messages.info(request, f"« {appareil} » affiche déjà les appels de ce centre.")
     else:
         appareil.centre = centre
         appareil.affichage = _affichage_choisi(request, centre) if _peut_gerer_ecrans(request) else None
@@ -638,9 +644,9 @@ def ma_salle(request):
     obligatoire = bool(affectation.groupe_id and affectation.groupe.name in ROLES_AVEC_SALLE)
     erreur = None
     if request.method == "POST":
-        salle = " ".join(request.POST.get("salle", "").split())[:50]
+        salle = salle_lisible(request.POST.get("salle", ""))[:50]
         if obligatoire and not salle:
-            erreur = "Indiquez le numéro de la salle où vous recevez les patients (ex. 1)."
+            erreur = "Indiquez la salle où vous recevez les patients (ex. Salle 1)."
         else:
             affectation.salle = salle
             affectation.save(update_fields=["salle"])
@@ -1233,9 +1239,9 @@ def notification_appeler(request, notification_id):
     )
     # Comme au guichet : la salle du médecin est annoncée ; aucune pour les autres rôles (27/11/2026).
     affectation = affectation_active(request.user, request.centre_actif)
-    poste = request.POST.get("poste", "").strip()[:50] or (getattr(affectation, "salle", "") or "")
-    if not a_une_salle(affectation):
-        poste = ""
+    # Administrateur de la plateforme sans affectation : sa salle aussi (audit du 02/12/2026).
+    avec_salle = a_une_salle(affectation) or (affectation is None and est_administrateur_central(request.user))
+    poste = (request.POST.get("poste", "").strip()[:50] or salle_de(request)) if avec_salle else ""
     try:
         appel = services.appeler_visiteur(notification, request.user, poste)
         messages.success(request, f"{appel.numero_ticket} appelé à l'écran : « {appel.nom_service} ».")

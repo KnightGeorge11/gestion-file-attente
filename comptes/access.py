@@ -4,7 +4,7 @@ from centres.access import (
     utilisateur_peut_acceder_centre,
 )
 
-from .models import AffectationUtilisateur, AffectationService
+from .models import AffectationService, AffectationUtilisateur, sans_service_autorise
 
 
 def utilisateur_peut_acceder_service(utilisateur, centre, service):
@@ -42,9 +42,10 @@ def utilisateur_peut_acceder_service(utilisateur, centre, service):
     )
 
     if not restrictions.exists():
-        return True
-
-    if restrictions.filter(service=service).exists():
+        # Soignant sans service coché : aucun service (audit du 02/12/2026).
+        if not sans_service_autorise(affectation):
+            return True
+    elif restrictions.filter(service=service).exists():
         return True
 
     # Infirmerie en relais de l'accueil quand aucun agent d'accueil n'est connecté (24/11/2026).

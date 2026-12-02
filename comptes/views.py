@@ -117,8 +117,10 @@ def profil(request, utilisateur_id):
     from circuit.models import Appel, Passage
 
     plateforme = est_administrateur_central(request.user)
+    # Pas le profil d'un compte de la plateforme pour un administrateur de centre (audit du 02/12/2026).
     visibles = Utilisateur.objects.all() if plateforme else Utilisateur.objects.filter(
-        affectations__centre=_centre(request)).distinct()
+        affectations__centre=_centre(request)).exclude(is_superuser=True).exclude(
+        type_compte=Utilisateur.TypeCompte.ADMINISTRATEUR).distinct()
     u = get_object_or_404(visibles, pk=utilisateur_id)
     info = utilisateurs_connectes().get(u.pk)
     affectations = (

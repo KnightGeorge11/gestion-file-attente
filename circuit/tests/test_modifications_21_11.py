@@ -339,8 +339,17 @@ class EcransDuWifiTests(BaseVues):
         autre.post(reverse("circuit:ecran_wifi_choisir"), {"appareil": appareil.pk, "action": "afficher"})
         appareil.refresh_from_db()
         self.assertEqual(appareil.centre, self.d.centre)
-        # 4. « Arrêter » : la TV revient à l'attente.
-        agent.post(reverse("circuit:ecran_wifi_choisir"), {"appareil": appareil.pk, "action": "arreter"})
+        # 4. « Arrêter » : refusé à un agent (audit du 02/12/2026) ; un administrateur la remet en attente.
+        refus = agent.post(reverse("circuit:ecran_wifi_choisir"), {"appareil": appareil.pk, "action": "arreter"})
+        self.assertEqual(refus.status_code, 403)
+        from comptes.models import Utilisateur
+
+        admin = self.client_class()
+        admin.force_login(Utilisateur.objects.create_superuser("plateforme_tv", password="mot-de-passe-1"))
+        session = admin.session
+        session["centre_actif_id"] = self.d.centre.pk
+        session.save()
+        admin.post(reverse("circuit:ecran_wifi_choisir"), {"appareil": appareil.pk, "action": "arreter"})
         self.assertEqual(self.client.get(reverse("ecran_tv_appels"), **tv)["HX-Redirect"], reverse("ecran_tv"))
         self.assertContains(self.client.get(reverse("ecran_tv"), **tv), "Écran prêt")
 
@@ -435,15 +444,16 @@ class SalleDuMedecinTests(BaseVues):
         self.client.post(reverse("circuit:ma_salle"), {"salle": ""})               # obligatoire
         self.assertEqual(AffectationUtilisateur.objects.get(utilisateur=self.medecin).salle, "")
         self.client.post(reverse("circuit:ma_salle"), {"salle": " 1 ", "next": reverse("circuit:guichet", args=[med])})
-        self.assertEqual(AffectationUtilisateur.objects.get(utilisateur=self.medecin).salle, "1")
+        # « 1 » est enregistré « Salle 1 » (audit du 02/12/2026).
+        self.assertEqual(AffectationUtilisateur.objects.get(utilisateur=self.medecin).salle, "Salle 1")
         guichet = self.client.get(reverse("circuit:guichet", args=[med]))
-        self.assertContains(guichet, 'value="1"')
-        self.assertContains(guichet, "Votre salle : <strong>1</strong>")
+        self.assertContains(guichet, 'value="Salle 1"')
+        self.assertContains(guichet, "Votre salle : <strong>Salle 1</strong>")
         # L'appel annonce la salle, sans le mot « ticket ».
         self.client.post(reverse("circuit:guichet_action", args=[med, "appeler"]), {"poste": ""})
         appel = Appel.objects.get(service__code="MED")
-        self.assertEqual(appel.poste, "1")
-        self.assertEqual(texte_annonce(appel), "Ticket M 1, Médecin, 1")
+        self.assertEqual(appel.poste, "Salle 1")
+        self.assertEqual(texte_annonce(appel), "Ticket M 1, Médecin, Salle 1")   # « 1 » → « Salle 1 » (02/12/2026)
 
     def test_les_autres_agents_ne_sont_pas_obliges(self):
         self.connecter(self.accueil, self.d.centre, salle_indiquee=False)

@@ -61,7 +61,9 @@ def texte_annonce(appel):
     """« Ticket M 1, Médecin, Salle 2 » : le numéro, le service, puis la salle du médecin."""
     texte = f"{numero_parle(appel.numero_ticket)}, {appel.nom_service}"
     if appel.poste:
-        texte += f", {appel.poste}"
+        from comptes.models import salle_lisible
+
+        texte += f", {salle_lisible(appel.poste)}"
     return texte
 
 

@@ -137,7 +137,7 @@ class EtapesFormSet(forms.BaseInlineFormSet):
              if f.cleaned_data and not f.cleaned_data.get("DELETE") and f.cleaned_data.get("service")),
             key=lambda d: d.get("ordre") or 0,
         )
-        if not etapes:
+        if len(etapes) < 2:   # l'accueil seul ne suffit pas (audit du 02/12/2026)
             raise ValidationError("Le chemin doit garder au moins l'accueil et un service.")
         if not etapes[0]["service"].est_accueil:
             raise ValidationError("La première étape doit rester l'accueil.")
