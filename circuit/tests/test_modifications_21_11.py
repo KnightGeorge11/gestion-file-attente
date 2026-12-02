@@ -140,13 +140,15 @@ class ClotureA23h59Tests(BaseVues):
         lundi_21h = LUNDI_MATIN.replace(hour=18)         # 21 h à Antananarivo
         lundi_23h59 = LUNDI_MATIN.replace(hour=20, minute=59)
         with a_heure(lundi_21h):
-            self.assertFalse(services.emission_terminee(self.d.centre))   # avant : borne fermée dès 20 h
             self.assertEqual(self.d.ticket("M").numero, "M001")
         with a_heure(lundi_23h59):
-            self.assertTrue(services.emission_terminee(self.d.centre))
-            services.cloturer_tickets(self.d.centre)
+            # La borne ne ferme jamais (02/12/2026) : à 23 h 59, numéros remis à zéro.
+            self.assertEqual(services.cloturer_tickets(self.d.centre), 1)
+            tardif = self.d.ticket("M")
+            self.assertEqual(tardif.numero, "M001")
+            self.assertEqual(services.cloturer_tickets(self.d.centre), 0)   # pas clôturé aussitôt
         with a_heure(LUNDI_MATIN + datetime.timedelta(days=1)):
-            self.assertEqual(self.d.ticket("M").numero, "M001")            # nouveau jour
+            self.assertEqual(self.d.ticket("M").numero, "M002")            # même journée que le ticket de 23 h 59
 
 
 class DureesDesPassagesTests(BaseVues):

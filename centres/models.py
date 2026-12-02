@@ -595,9 +595,6 @@ class Borne(ModeleCentre):
         tous = Parcours.objects.filter(
             centre_id=self.centre_id, actif=True, visible_borne=True, versions__statut="PUBLIEE",
         ).distinct()
-        if not self.centre.accueil_delivre_tickets:
-            # Borne en libre-service : jamais le médecin en chef (décision du 22/11/2026).
-            tous = tous.filter(reserve_accueil=False)
         return tous
 
     def parcours_proposes(self):

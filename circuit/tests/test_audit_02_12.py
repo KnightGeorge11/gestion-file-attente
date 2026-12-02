@@ -151,3 +151,47 @@ class BorneEcransTests(BaseVues):
         if page.status_code == 200:
             self.assertContains(page, "vus.has(a.id)")
             self.assertContains(page, f"&c={self.d.centre.pk}")
+
+
+class GroupeQuatreTests(BaseVues):
+    """Décisions du 02/12/2026 sur le groupe 4 de l'audit."""
+
+    def test_reserve_accueil_n_a_plus_d_effet(self):
+        parcours = self.d.parcours["M"]
+        parcours.reserve_accueil = True
+        parcours.save()
+        self.d.centre.accueil_delivre_tickets = False
+        self.d.centre.save()
+        borne = Borne(centre=self.d.centre, code="B8", libelle="Libre-service")
+        borne.generer_cle()
+        borne.save()
+        self.assertIn(parcours, borne.parcours_proposes())
+        ticket = services.emettre_ticket(self.d.centre, "EXTERNE", parcours=parcours)
+        self.assertEqual(ticket.numero, "M001")
+
+    def test_etapes_publiees_reservees_a_la_plateforme(self):
+        from django.contrib.auth.models import Permission
+
+        from parcours.admin import EtapeParcoursInline
+        from parcours.models import EtapeParcours, ParcoursVersion
+
+        version = self.d.parcours["M"].version_publiee()
+        inline = EtapeParcoursInline(ParcoursVersion, __import__("django.contrib.admin", fromlist=["site"]).site)
+        admin_c = self.d.agent("admin_c4", "Administrateur de centre")
+        admin_c.user_permissions.add(*Permission.objects.filter(codename__in=[
+            "add_etapeparcours", "change_etapeparcours", "delete_etapeparcours"]))
+        requete = type("R", (), {"user": admin_c})()
+        self.assertFalse(inline.has_change_permission(requete, version))
+        plateforme = Utilisateur.objects.create_superuser("plateforme4", password="mot-de-passe-1")
+        requete.user = plateforme
+        self.assertTrue(inline.has_change_permission(requete, version))
+        self.assertTrue(EtapeParcours.objects.filter(version=version).exists())
+
+    def test_filtre_soignant_sans_service(self):
+        vide = self.d.agent("soin_sans", "Soignant")
+        AffectationService.objects.filter(affectation__utilisateur=vide).delete()
+        self.d.agent("soin_avec", "Soignant", ["DEN"])
+        plateforme = Utilisateur.objects.create_superuser("plateforme5", password="mot-de-passe-1")
+        self.client.force_login(plateforme)
+        page = self.client.get(reverse("admin:comptes_utilisateur_changelist") + "?soignant_sans_service=1")
+        self.assertEqual([u.username for u in page.context["cl"].result_list], ["soin_sans"])

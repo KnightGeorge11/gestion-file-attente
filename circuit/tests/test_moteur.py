@@ -545,12 +545,9 @@ class ModeAutreTests(BaseCircuit):
 
 
 class ClotureTests(BaseCircuit):
-    def test_cloture_a_20h_des_tickets_du_jour(self):
-        avant_20h = LUNDI_MATIN.replace(hour=16, minute=30)   # 19:30 heure du centre
-        apres_20h = LUNDI_MATIN.replace(hour=17, minute=5)    # 20:05 heure du centre
-        self.d.centre.heure_cloture_tickets = datetime.time(20, 0)   # heure réglable par centre
-        self.d.centre.save()
-        self.assertEqual(str(self.d.centre.heure_cloture_tickets), "20:00:00")
+    def test_cloture_a_23h59_des_tickets_du_jour(self):
+        avant_20h = LUNDI_MATIN.replace(hour=20, minute=50)   # 23:50 heure du centre
+        apres_20h = LUNDI_MATIN.replace(hour=20, minute=59)   # 23:59 heure du centre (02/12/2026)
         with a_heure(LUNDI_MATIN):
             ticket = self.d.ticket("M")
             self.d.accueillir(ticket, self.accueil)
@@ -564,17 +561,18 @@ class ClotureTests(BaseCircuit):
         self.assertEqual(ticket.statut, Ticket.Statut.CLOTURE)
         self.assertEqual(ticket.passages.get(service__code="INF").statut, Passage.Statut.ANNULE)
 
-    def test_heure_de_cloture_reglable_par_centre(self):
+    def test_heure_de_cloture_23h59_partout(self):
         import datetime as dt
 
+        # Décision du 02/12/2026 : 23 h 59 dans tous les centres, l'ancien réglage est ignoré.
         self.d.centre.heure_cloture_tickets = dt.time(18, 0)
         self.d.centre.save()
         with a_heure(LUNDI_MATIN):
             ticket = self.d.ticket("I")
         with a_heure(LUNDI_MATIN.replace(hour=15, minute=10)):   # 18:10 heure du centre
-            self.assertEqual(services.cloturer_tickets(self.d.centre), 1)
+            self.assertEqual(services.cloturer_tickets(self.d.centre), 0)
         ticket.refresh_from_db()
-        self.assertEqual(ticket.statut, Ticket.Statut.CLOTURE)
+        self.assertTrue(ticket.ouvert)
 
     def test_cloture_des_tickets_des_jours_precedents(self):
         with a_heure(LUNDI_MATIN):

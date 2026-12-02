@@ -152,9 +152,6 @@ def emettre_ticket(centre, mode, parcours=None, borne=None, motif=None, precisio
             raise ErreurCircuit("Veuillez choisir un service.")
         if parcours.centre_id != centre.pk or not parcours.actif or not parcours.visible_borne:
             raise ErreurCircuit("Ce service n'est pas disponible.")
-        if parcours.reserve_accueil and not centre.accueil_delivre_tickets:
-            # Médecin en chef : jamais depuis une borne en libre-service (décision du 22/11/2026).
-            raise ErreurCircuit("Ce service n'est pas disponible.")
         version = parcours.version_publiee()
         if version is None:
             raise ErreurCircuit("Ce parcours n'a pas de version publiée.")
@@ -166,7 +163,7 @@ def emettre_ticket(centre, mode, parcours=None, borne=None, motif=None, precisio
         file_accueil = file_demandes_autre(accueil)
 
     maintenant = timezone.now()
-    jour = maintenant_centre(centre).date()
+    jour = jour_des_tickets(centre)   # à partir de 23 h 59 : numéros du lendemain (001)
     sequence = prochain_numero(centre, prefixe, jour)
 
     ticket = Ticket.objects.create(
@@ -1051,14 +1048,15 @@ def annuler_ticket(ticket, agent, motif):
     return ticket
 
 
+# Décision du 02/12/2026 : la borne ne ferme jamais ; à 23 h 59, les tickets
+# restés ouverts sont clôturés et les numéros repartent à 001, dans tous les
+# centres (l'heure n'est plus réglable : le champ du centre n'est plus lu).
+HEURE_REMISE_A_ZERO = datetime.time(23, 59)
+
+
 def _heure_cloture(centre):
-    """
-    Heure de clôture dans la journée, ou None. 00:00 vaut « à minuit » (le
-    changement de jour) : sinon, toute heure étant ≥ 00:00, la borne serait
-    fermée en permanence et chaque ticket clôturé aussitôt (relecture du 23/11/2026).
-    """
-    heure = centre.heure_cloture_tickets
-    return heure if heure and heure != datetime.time(0, 0) else None
+    """Heure de clôture des tickets et de remise à zéro des numéros : 23 h 59."""
+    return HEURE_REMISE_A_ZERO
 
 
 def _jour_limite_cloture(centre):
@@ -1071,14 +1069,13 @@ def _jour_limite_cloture(centre):
     return jour
 
 
-def emission_terminee(centre):
+def jour_des_tickets(centre):
     """
-    Après l'heure de clôture du centre, la borne ne délivre plus de ticket :
-    il serait clôturé dans la minute (audit du 20/11/2026). Elle rouvre à
-    minuit, au changement de jour.
+    Jour des numéros délivrés maintenant : aujourd'hui, ou demain à partir de
+    23 h 59. La borne ne ferme jamais (02/12/2026) : un ticket délivré à
+    23 h 59 commence la nouvelle journée (001) et n'est pas clôturé aussitôt.
     """
-    heure = _heure_cloture(centre)
-    return bool(heure) and maintenant_centre(centre).time() >= heure
+    return _jour_limite_cloture(centre)
 
 
 INTERVALLE_CLOTURE_AUTOMATIQUE = 60  # secondes

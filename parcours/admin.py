@@ -28,7 +28,7 @@ class ParcoursAdmin(CentreAdminMixin, admin.ModelAdmin):
     def a_la_borne(self, obj):
         if not obj.visible_borne:
             return pastille("Non", "neutre")
-        return pastille("Accueil seulement", "attention") if obj.reserve_accueil else pastille("Oui", "ok")
+        return pastille("Oui", "ok")
 
     @admin.display(description="Quota", ordering="soumis_quota")
     def quota(self, obj):
@@ -44,7 +44,7 @@ class ParcoursAdmin(CentreAdminMixin, admin.ModelAdmin):
         (None, {"fields": ("centre", "libelle_borne", "prefixe", "chemin_du_patient", "visible_borne", "actif")}),
         ("Places limitées", {"fields": ("soumis_quota",),
                              "description": "Pour le dentiste : nombre de patients par demi-journée (onglet Réglages)."}),
-        ("Avancé", {"fields": ("code", "ordre_affichage", "reserve_accueil"), "classes": ("collapse",)}),
+        ("Avancé", {"fields": ("code", "ordre_affichage"), "classes": ("collapse",)}),
     )
     list_select_related = ("centre",)
     actions = ("creer_brouillon",)

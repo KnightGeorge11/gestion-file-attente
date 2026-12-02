@@ -289,7 +289,7 @@ def centre_modifier(request):
     centre = request.centre_actif
     centre.nom = " ".join(request.POST.get("nom", "").split())[:200] or centre.nom
     centre.accueil_delivre_tickets = request.POST.get("accueil_delivre_tickets") == "1"
-    for champ in ("heure_coupure_matin", "heure_cloture_tickets"):
+    for champ in ("heure_coupure_matin",):   # clôture : 23 h 59 partout (02/12/2026)
         try:
             setattr(centre, champ, datetime.time.fromisoformat(request.POST.get(champ, "")))
         except ValueError:

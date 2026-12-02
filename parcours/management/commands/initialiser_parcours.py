@@ -37,10 +37,6 @@ PARCOURS = [
     ("ECHOGRAPHIE", "E", "Échographie", 4, False, ["ACC", "ECH"]),
 ]
 
-# Parcours proposés seulement sur la borne tenue par l'accueil (case
-# « Réservé à la borne de l'accueil ») : aucun par défaut depuis le 23/11/2026.
-PARCOURS_RESERVES_ACCUEIL = set()
-
 # Quotas du dentiste confirmés : 7 le matin et 4 l'après-midi
 # du lundi au vendredi, 4 le samedi matin. Fermé samedi après-midi
 # et dimanche (aucun quota = aucune identification possible).
@@ -145,7 +141,6 @@ class Command(BaseCommand):
                     "libelle_borne": libelle,
                     "ordre_affichage": ordre,
                     "soumis_quota": soumis_quota,
-                    "reserve_accueil": code in PARCOURS_RESERVES_ACCUEIL,
                 },
             )
             self._log(cree, f"Parcours {prefixe} - {libelle}")

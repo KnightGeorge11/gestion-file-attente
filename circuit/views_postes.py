@@ -167,15 +167,6 @@ def _borne_desactivee(request):
     ).first()
 
 
-def _borne_fermee_pour_la_journee(request, centre):
-    return render(request, "circuit/borne_fermee.html", {
-        "centre": centre,
-        "titre": "Tickets terminés pour aujourd'hui",
-        "message": "La borne délivre de nouveau des tickets demain. "
-                   "Pour une urgence, présentez-vous à l'accueil.",
-    })
-
-
 def _activation_borne(request):
     """
     Première mise en service de l'appareil : un administrateur (de la
@@ -234,9 +225,7 @@ def borne(request):
 
 def _page_borne(request, poste):
     centre = poste.centre
-    services.cloture_automatique(centre)
-    if services.emission_terminee(centre):
-        return _borne_fermee_pour_la_journee(request, centre)
+    services.cloture_automatique(centre)   # la borne ne ferme jamais (02/12/2026)
     # Services choisis pour cette borne par l'administrateur de la plateforme
     # (tous ceux du centre si aucun n'est choisi).
     parcours = [
@@ -265,8 +254,6 @@ def borne_emettre(request):
 
     centre = poste.centre
     services.cloture_automatique(centre)
-    if services.emission_terminee(centre):
-        return redirect("circuit:borne")
     mode = request.POST.get("mode", "")
     parcours = motif = None
     if mode != Ticket.Mode.AUTRE:

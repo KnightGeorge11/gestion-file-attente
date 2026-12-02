@@ -119,7 +119,6 @@
         <label class="case"><input type="checkbox" name="accueil_delivre_tickets" value="1" {% if centre_actif.accueil_delivre_tickets %}checked{% endif %}> L'accueil délivre les tickets (sinon : borne en libre-service)</label>
         <div class="ligne">
             <div style="flex:1"><label for="centre-coupure">Fin du matin</label><input id="centre-coupure" type="time" name="heure_coupure_matin" value="{{ centre_actif.heure_coupure_matin|time:'H:i' }}"></div>
-            <div style="flex:1"><label for="centre-cloture">Clôture des tickets</label><input id="centre-cloture" type="time" name="heure_cloture_tickets" value="{{ centre_actif.heure_cloture_tickets|time:'H:i' }}"></div>
         </div>
         <p style="margin:12px 0 0"><button class="principal">{% icone "check" %}Enregistrer</button></p>
     </form>

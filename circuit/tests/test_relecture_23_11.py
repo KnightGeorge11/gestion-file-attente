@@ -318,7 +318,7 @@ class MoteurMineursTests(BaseVues):
         import datetime
 
         self.d.centre.heure_cloture_tickets = datetime.time(0, 0)
-        self.assertFalse(services.emission_terminee(self.d.centre))
+        self.assertEqual(services._heure_cloture(self.d.centre), datetime.time(23, 59))   # 02/12/2026
 
     def test_reponse_refusee_sur_une_demande_cloturee(self):
         directeur = self.d.agent("directeur", "Direction")

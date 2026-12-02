@@ -212,6 +212,29 @@ def _formulaire_avec_case(base):
     })
 
 
+class SoignantSansServiceFilter(admin.SimpleListFilter):
+    """
+    Soignants actifs sans aucun service coché dans un centre (02/12/2026) :
+    depuis l'audit, ils n'ont accès à aucun service ; à corriger un par un.
+    """
+
+    title = "soignant sans service"
+    parameter_name = "soignant_sans_service"
+
+    def lookups(self, request, model_admin):
+        return (("1", "Soignant sans service"),)
+
+    def queryset(self, request, queryset):
+        if self.value() != "1":
+            return queryset
+        return queryset.filter(
+            is_active=True,
+            affectations__actif=True,
+            affectations__groupe__name__in=ROLES_SERVICE_OBLIGATOIRE,
+            affectations__services_autorises__isnull=True,
+        ).distinct()
+
+
 @admin.register(Utilisateur)
 class UtilisateurAdmin(ListeLisibleMixin, UserAdmin):
     aide_liste = ("Comptes du personnel : chacun se connecte avec son compte. Le rôle et les services se règlent dans "
@@ -248,6 +271,7 @@ class UtilisateurAdmin(ListeLisibleMixin, UserAdmin):
         return etat_actif(obj.is_active, "Actif", "Désactivé")
 
     list_filter = (
+        SoignantSansServiceFilter,
         "type_compte",
         "is_active",
         "is_staff",

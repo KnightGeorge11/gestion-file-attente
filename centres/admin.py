@@ -87,7 +87,6 @@ class CentreAdmin(ListeLisibleMixin, admin.ModelAdmin):
             "fields": (
                 "accueil_delivre_tickets",
                 "heure_coupure_matin",
-                "heure_cloture_tickets",
             ),
         }),
         ("Avancé", {
