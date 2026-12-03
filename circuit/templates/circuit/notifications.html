@@ -8,14 +8,6 @@
         <p class="sous-titre">Demandes qui vous ont été transmises{% if envoyes %}, et réponses du médecin en chef aux patients que vous lui avez envoyés{% endif %}.</p>
     </div>
 </div>
-<form method="get" class="carte compacte barre-filtres" style="margin-bottom:16px">
-    <div class="champ-icone" style="flex:1 1 180px;max-width:240px">{% icone "recherche" %}<input name="numero" value="{{ numero }}" placeholder="Numéro (ex. A002)" aria-label="Numéro de ticket" style="max-width:none"></div>
-    <select name="periode" aria-label="Période">{% for v, l in periodes %}<option value="{{ v }}" {% if v == periode %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
-    <select name="origine" aria-label="Origine">{% for v, l in origines %}<option value="{{ v }}" {% if v == origine %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
-    <select name="tri" aria-label="Trier">{% for v, l in tris %}<option value="{{ v }}" {% if v == tri %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
-    <button class="principal">Filtrer</button>
-    {% if filtre_actif %}<a class="bouton fantome" href="{% url 'circuit:notifications' %}">Effacer</a>{% endif %}
-</form>
 <div id="zone-notifications" hx-get="{{ request.get_full_path }}" hx-trigger="every 10s [pasDeSaisie()]" hx-select="#zone-notifications" hx-swap="outerHTML" hx-disinherit="hx-select hx-swap hx-target">
 {% if envoyes %}
 {# Médecin : réponses du médecin en chef aux patients qu'il lui a envoyés (décision du 23/11/2026). #}
@@ -37,38 +29,34 @@
 </div>
 <div class="section-titre">{% icone "cloche" %}Demandes reçues</div>
 {% endif %}
-{# Demandes reçues (03/12/2026) : trois colonnes par état, la demande ouverte en détail à côté. #}
-<div class="notif-tableau" data-suivi="notifications">
-    <div class="notif-colonnes">
-    {% for cle, libelle, teinte, liste in colonnes %}
-        <div class="notif-colonne" data-etat="{{ cle }}">
-            <div class="notif-colonne-titre"><span class="etiquette {{ teinte }}">{{ libelle }}</span><span class="compteur">{{ liste|length }}</span></div>
-            {% for n in liste %}
-            <a class="notif-item {{ teinte }}{% if n == ouverte %} ouverte{% endif %}" data-id="{{ n.pk }}" href="?{{ filtres_url }}&amp;n={{ n.pk }}" {% if n == ouverte %}aria-current="true"{% endif %}>
-                <span class="ligne" style="gap:8px;justify-content:space-between"><span class="jeton">{{ n.demande.ticket.numero }}</span>{% if not n.date_lecture %}<span class="pastille-nouvelle" title="Pas encore lue">Nouvelle</span>{% endif %}</span>
-                <span class="notif-item-motif">{{ n.demande.motif|default:"Demande" }}</span>
-                <span class="discret">{% if n.date.date == aujourd_hui %}{{ n.date|time:"H:i" }}{% else %}{{ n.date|date:"d/m" }} · {{ n.date|time:"H:i" }}{% endif %} · {{ n.transmise_par }}</span>
-            </a>
-            {% empty %}<p class="discret notif-vide">Aucune</p>{% endfor %}
-        </div>
-    {% endfor %}
+{# Version simple (03/12/2026) : deux onglets, une carte par demande, réponse en un clic. #}
+<div class="barre-notifs">
+    <nav class="onglets-file" aria-label="État des demandes">
+        {% for cle, libelle, nombre in onglets %}<a href="?onglet={{ cle }}{% if numero %}&amp;numero={{ numero|urlencode }}{% endif %}" class="{% if cle == onglet %}actif{% endif %}" {% if cle == onglet %}aria-current="page"{% endif %}>{{ libelle }} <span class="compteur">{{ nombre }}</span></a>{% endfor %}
+    </nav>
+    <form method="get" class="champ-icone" style="max-width:240px">
+        <input type="hidden" name="onglet" value="{{ onglet }}">
+        {% icone "recherche" %}<input name="numero" value="{{ numero }}" placeholder="Numéro (ex. A002)" aria-label="Rechercher un numéro de ticket" style="max-width:none">
+    </form>
+</div>
+<div class="liste-notifs" data-suivi="notifications">
+{% for n in notifications %}
+<section class="carte notif-carte {% if not n.a_une_reponse and onglet == 'a_traiter' %}accent{% endif %}" data-id="{{ n.pk }}-{{ n.reponses.all|length }}">
+    <div class="carte-entete">
+        <h2><span class="jeton">{{ n.demande.ticket.numero }}</span>{{ n.demande.motif|default:"Demande" }}</h2>
+        {% if onglet == "traitees" %}<span class="etiquette ok">Traitée</span>{% elif n.a_une_reponse %}<span class="etiquette attention">En cours</span>{% else %}<span class="etiquette alerte">Nouvelle</span>{% endif %}
     </div>
-    <div class="notif-detail">
-    {% with n=ouverte %}{% if n %}
-    <section class="carte" data-id="detail-{{ n.pk }}">
-        <div class="carte-entete">
-            <h2><span class="jeton">{{ n.demande.ticket.numero }}</span>{{ n.demande.motif|default:"Demande" }}</h2>
-            {% if n.etat == "traitees" %}<span class="etiquette ok">Traitée</span>{% elif n.etat == "en_cours" %}<span class="etiquette attention">En cours</span>{% else %}<span class="etiquette alerte">Nouvelle</span>{% endif %}
-        </div>
-        <p class="discret">{% icone "envoyer" %} Transmise par {{ n.transmise_par }} à {{ n.date|time:"H:i" }} le {{ n.date|date:"d/m" }}{% if n.service %} (service {{ n.service.nom }}){% endif %}</p>
-        {% if n.message %}<div class="encart">{% icone "message" %}<span>{% if n.du_medecin %}Motif du médecin : <strong>{{ n.message }}</strong>{% else %}{{ n.message }}{% endif %}</span></div>{% endif %}
-        {% if n.demande.precision and n.demande.precision != n.message %}<p>{{ n.demande.precision }}</p>{% endif %}
-        {% for r in n.reponses.all %}
-            <div class="reponse"><span class="etiquette info">{{ r.get_statut_display }}</span> {{ r.message }} <span class="discret pousse">{{ r.date|time:"H:i" }}</span></div>
-        {% endfor %}
-        {% if n.demande.statut != 'CLOTUREE' and n.demande.ticket.jour == aujourd_hui %}
+    <p class="discret">{% icone "envoyer" %} Transmise par {{ n.transmise_par }} à {{ n.date|time:"H:i" }}{% if n.date.date != aujourd_hui %} le {{ n.date|date:"d/m" }}{% endif %}{% if n.service %} (service {{ n.service.nom }}){% endif %}</p>
+    {% if n.message %}<div class="encart">{% icone "message" %}<span>{% if n.du_medecin %}Motif du médecin : <strong>{{ n.message }}</strong>{% else %}{{ n.message }}{% endif %}</span></div>{% endif %}
+    {% if n.demande.precision and n.demande.precision != n.message %}<p>{{ n.demande.precision }}</p>{% endif %}
+    {% for r in n.reponses.all %}
+        <div class="reponse"><span class="etiquette info">{{ r.get_statut_display }}</span> {{ r.message }} <span class="discret pousse">{{ r.date|time:"H:i" }}</span></div>
+    {% endfor %}
+    {% if n.demande.statut != 'CLOTUREE' %}
+    <div class="notif-actions">
+        {% if n.demande.ticket.jour == aujourd_hui %}
         {% with dernier=n.dernier_appel %}
-        <form method="post" action="{% url 'circuit:notification_appeler' n.pk %}" class="appel-suivant" style="margin:10px 0 4px">
+        <form method="post" action="{% url 'circuit:notification_appeler' n.pk %}" class="appel-suivant">
             {% csrf_token %}
             {% if avec_salle %}<input name="poste" maxlength="50" value="{{ salle_agent }}" placeholder="Salle (facultatif)" aria-label="Salle">{% endif %}
             <button class="accent">{% icone "appel" %}Appeler {% if n.du_medecin %}le patient{% else %}le visiteur{% endif %} à l'écran</button>
@@ -76,22 +64,20 @@
         {% if dernier %}<p class="discret">{% icone "historique" %} Dernier appel à {{ dernier.date|time:"H:i:s" }} · « {{ dernier.nom_service }}{% if dernier.poste %} · {{ dernier.poste }}{% endif %} »</p>{% endif %}
         {% endwith %}
         {% endif %}
-        {% if n.demande.statut != 'CLOTUREE' %}
-        <form method="post" style="margin-top:8px">
+        <form method="post" class="reponse-rapide">
             {% csrf_token %}<input type="hidden" name="notification" value="{{ n.pk }}">
-            <input type="hidden" name="numero" value="{{ numero }}"><input type="hidden" name="periode" value="{{ periode }}"><input type="hidden" name="origine" value="{{ origine }}"><input type="hidden" name="tri" value="{{ tri }}">
-            <label for="statut-{{ n.pk }}">Statut</label>
-            <select id="statut-{{ n.pk }}" name="statut" required><option value="">— Choisir le statut —</option>{% for v, l in statuts %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
-            <label for="message-{{ n.pk }}">Message (facultatif)</label>
-            <input id="message-{{ n.pk }}" name="message" maxlength="500">
-            <p style="margin-top:12px"><button class="principal large">{% icone "message" %}Répondre</button></p>
+            <input type="hidden" name="onglet" value="{{ onglet }}"><input type="hidden" name="numero" value="{{ numero }}">
+            <input name="message" maxlength="500" placeholder="Message (facultatif)" aria-label="Message pour {{ n.demande.ticket.numero }}">
+            <div class="boutons-reponse" role="group" aria-label="Répondre">
+                {% for v, l in boutons_reponse %}<button name="statut" value="{{ v }}"{% if v == 'TRAITEE' %} class="principal"{% endif %}>{{ l }}</button>{% endfor %}
+            </div>
         </form>
-        {% endif %}
-    </section>
-    {% else %}
-    <div class="carte vide">{% icone "cloche" %} Aucune notification{% if filtre_actif %} pour ces filtres{% endif %}. Les demandes qui vous sont transmises apparaîtront ici.</div>
-    {% endif %}{% endwith %}
     </div>
+    {% endif %}
+</section>
+{% empty %}
+<div class="carte vide">{% icone "cloche" %} {% if onglet == "traitees" %}Aucune demande traitée{% else %}Rien à traiter{% endif %}{% if numero %} pour « {{ numero }} »{% endif %}. Les demandes qui vous sont transmises apparaîtront ici.</div>
+{% endfor %}
 </div>
 </div>
 {% endblock %}

@@ -156,7 +156,9 @@ class ReponseEtAppelDuChefTests(BaseMedecinChef):
         self._envoye()
         self.connecter(self.chef, self.d.centre, salle_indiquee=False)
         page = self.client.get(reverse("circuit:notifications"))
-        self.assertContains(page, '<option value="">— Choisir le statut —</option>', html=True)
+        # Réponse en un clic (03/12/2026) : un bouton par statut, aucun choisi d'avance.
+        self.assertContains(page, '<button name="statut" value="RECUE">Reçue</button>', html=True)
+        self.assertNotContains(page, 'name="statut" value="" ')
 
     def test_l_appel_du_chef_s_affiche_sur_l_ecran_principal(self):
         ticket, notification = self._envoye()

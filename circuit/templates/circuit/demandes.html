@@ -10,28 +10,43 @@
 </div>
 {# Actualisation automatique, suspendue pendant une saisie. #}
 <div id="zone-demandes" hx-get="{{ request.get_full_path }}" hx-trigger="every 10s [pasDeSaisie()]" hx-select="#zone-demandes" hx-swap="outerHTML" hx-disinherit="hx-select hx-swap hx-target">
-<div class="cartes-demandes" data-suivi="demandes">
-{% for d in demandes %}
-<section class="carte {% if d.statut == 'NOUVELLE' %}accent{% endif %}" data-id="{{ d.pk }}-{{ d.statut }}-{{ d.notifications.count }}">
-    <div class="carte-entete">
-        <h2><span class="jeton">{{ d.ticket.numero }}</span>{{ d.motif|default:"Motif non précisé" }}</h2>
-        <span class="etiquette {% if d.statut == 'NOUVELLE' %}alerte{% elif d.statut == 'CLOTUREE' %}ok{% else %}info{% endif %}">{{ d.get_statut_display }}</span>
-    </div>
-    <p class="discret">{% icone "horloge" %} Reçue à {{ d.date_creation|time:"H:i" }}{% if d.precision %} · {{ d.precision }}{% endif %}</p>
-    {% for n in d.notifications.all %}
-        <div class="transmission">
-            <div>{% icone "envoyer" %} Transmise à <strong>{{ n.destinataire }}</strong>{% if n.service %} ({{ n.service.nom }}){% endif %} à {{ n.date|time:"H:i" }}</div>
-            {% for r in n.reponses.all %}
-                <div class="reponse"><span class="etiquette info">{{ r.get_statut_display }}</span> {{ r.message }} <span class="discret pousse">{{ r.date|time:"H:i" }}</span></div>
-            {% empty %}<div class="discret" style="margin-top:6px">Pas encore de réponse.</div>{% endfor %}
+{# Trois colonnes par statut, la demande ouverte en détail à côté (03/12/2026). #}
+<div class="notif-tableau" data-suivi="demandes">
+    <div class="notif-colonnes">
+    {% for cle, libelle, teinte, liste in colonnes %}
+        <div class="notif-colonne" data-etat="{{ cle }}">
+            <div class="notif-colonne-titre"><span class="etiquette {{ teinte }}">{{ libelle }}</span><span class="compteur">{{ liste|length }}</span></div>
+            {% for d in liste %}
+            <a class="notif-item {{ teinte }}{% if d == ouverte %} ouverte{% endif %}" data-id="{{ d.pk }}-{{ d.statut }}-{{ d.notifications.all|length }}" href="?d={{ d.pk }}" {% if d == ouverte %}aria-current="true"{% endif %}>
+                <span class="ligne" style="gap:8px;justify-content:space-between"><span class="jeton">{{ d.ticket.numero }}</span>{% if d.reponses_nouvelles %}<span class="pastille-nouvelle" title="Réponse pas encore vue">Réponse</span>{% endif %}</span>
+                <span class="notif-item-motif">{{ d.motif|default:"Motif non précisé" }}</span>
+                <span class="discret">{% if d.derniere_reponse %}{{ d.derniere_reponse.get_statut_display }} · {{ d.derniere_reponse.date|time:"H:i" }}{% elif d.dernier_envoi %}→ {{ d.dernier_envoi.destinataire }}{% else %}Reçue à {{ d.date_creation|time:"H:i" }}{% endif %}</span>
+            </a>
+            {% empty %}<p class="discret notif-vide">Aucune</p>{% endfor %}
         </div>
     {% endfor %}
-    {% if d.statut != 'CLOTUREE' %}
-    <details {% if d.statut == 'NOUVELLE' %}open{% endif %}>
-        <summary>{% icone "envoyer" %}Transmettre la demande</summary>
-        <form method="post" data-un-seul-destinataire>
+    </div>
+    <div class="notif-detail">
+    {% with d=ouverte %}{% if d %}
+    <section class="carte" data-id="detail-{{ d.pk }}-{{ d.statut }}">
+        <div class="carte-entete">
+            <h2><span class="jeton">{{ d.ticket.numero }}</span>{{ d.motif|default:"Motif non précisé" }}</h2>
+            <span class="etiquette {% if d.statut == 'NOUVELLE' %}alerte{% elif d.statut == 'CLOTUREE' %}ok{% else %}attention{% endif %}">{{ d.get_statut_display }}</span>
+        </div>
+        <p class="discret">{% icone "horloge" %} Reçue à {{ d.date_creation|time:"H:i" }}{% if d.precision %} · {{ d.precision }}{% endif %}</p>
+        {% for n in d.notifications.all %}
+            <div class="transmission">
+                <div>{% icone "envoyer" %} Transmise à <strong>{{ n.destinataire }}</strong>{% if n.service %} ({{ n.service.nom }}){% endif %} à {{ n.date|time:"H:i" }}</div>
+                {% for r in n.reponses.all %}
+                    <div class="reponse"><span class="etiquette info">{{ r.get_statut_display }}</span> {{ r.message }} <span class="discret pousse">{{ r.date|time:"H:i" }}</span></div>
+                {% empty %}<div class="discret" style="margin-top:6px">Pas encore de réponse.</div>{% endfor %}
+            </div>
+        {% endfor %}
+        {% if d.statut != 'CLOTUREE' %}
+        <form method="post" data-un-seul-destinataire class="transmission">
             {% csrf_token %}<input type="hidden" name="demande" value="{{ d.pk }}">
-            <p class="discret" style="margin:8px 0 0">Choisissez une personne <strong>ou</strong> un service, pas les deux.</p>
+            <strong>{% icone "envoyer" %} {% if d.statut == 'NOUVELLE' %}Transmettre la demande{% else %}Transmettre à quelqu'un d'autre{% endif %}</strong>
+            <p class="discret" style="margin:6px 0 0">Choisissez une personne <strong>ou</strong> un service, pas les deux.</p>
             <label for="destinataire-{{ d.pk }}">Envoyer à une personne</label>
             <select id="destinataire-{{ d.pk }}" name="destinataire"><option value="">—</option>
                 {% for p in personnes %}<option value="{{ p.pk }}">{{ p }}</option>{% endfor %}</select>
@@ -42,12 +57,12 @@
             <input id="message-{{ d.pk }}" name="message" maxlength="500">
             <p style="margin-top:12px"><button class="principal large" data-besoin-destinataire disabled title="Choisissez d'abord une personne ou un service">{% icone "envoyer" %}Transmettre la demande</button></p>
         </form>
-    </details>
-    {% endif %}
-</section>
-{% empty %}
-<div class="carte vide">{% icone "check-cercle" %} Aucune demande en cours.</div>
-{% endfor %}
+        {% endif %}
+    </section>
+    {% else %}
+    <div class="carte vide">{% icone "check-cercle" %} Aucune demande en cours.</div>
+    {% endif %}{% endwith %}
+    </div>
 </div>
 </div>
 {% endblock %}
