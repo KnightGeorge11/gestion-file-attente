@@ -14,7 +14,7 @@ créer d'administrateurs ni modifier son propre compte.
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
-from django.db.models import Q
+from django.db.models import Prefetch, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -27,7 +27,7 @@ from .formulaires import CompteForm, ListeComptesForm, ModifierCompteForm
 from .gestion import (
     comptes_modifiables, creer_compte, decouper_nom, mot_de_passe_provisoire, affecter, peut_gerer_comptes,
 )
-from .models import AffectationUtilisateur, Utilisateur
+from .models import AffectationService, AffectationUtilisateur, Utilisateur
 from .presence import DUREE_PRESENCE, utilisateurs_connectes
 
 
@@ -125,7 +125,11 @@ def profil(request, utilisateur_id):
     info = utilisateurs_connectes().get(u.pk)
     affectations = (
         AffectationUtilisateur.objects.filter(utilisateur=u)
-        .select_related("centre", "groupe").prefetch_related("services_autorises__service", "permissions")
+        .select_related("centre", "groupe").prefetch_related(
+            # Un service désactivé n'est plus cité sur le profil (03/12/2026).
+            Prefetch("services_autorises", to_attr="services_actifs",
+                     queryset=AffectationService.objects.filter(service__actif=True).select_related("service")),
+            "permissions")
         .order_by("-actif", "centre__code")
     )
     debut_jour = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)

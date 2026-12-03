@@ -51,7 +51,7 @@ def static_v(chemin):
 
 @register.filter
 def texte_annonce(appel):
-    """Texte de l'annonce vocale d'un appel : « Ticket M 1, Médecin, Salle 2 » (01/12/2026)."""
+    """Texte de l'annonce vocale d'un appel : « Ticket, M 1, Salle 2 » (03/12/2026)."""
     from circuit.annonce_vocale import texte_annonce as texte
 
     return texte(appel)

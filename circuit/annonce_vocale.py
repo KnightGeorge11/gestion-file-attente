@@ -3,13 +3,15 @@ Annonce vocale des appels, fabriquée par le serveur (décision du 21/11/2026).
 
 Les navigateurs des TV Android (TV Bro, Puffin TV… : moteur WebView) n'ont
 pas de synthèse vocale : la voix ne peut pas venir de la TV. Le serveur
-fabrique donc un fichier audio (« Ticket M 1, Médecin, Salle 2 ») avec
+fabrique donc un fichier audio (« Ticket, M 1, Salle 2 ») avec
 une voix française installée sur la machine, sans Internet, et l'écran le
 joue. Les fichiers sont gardés en cache (un par texte).
 
-Voix utilisée, selon le système du serveur :
-- Windows : voix française de Windows (ex. Microsoft Hortense), par System.Speech ;
-- Ubuntu : pico2wave (paquet libttspico-utils, meilleure qualité) ou espeak-ng.
+Voix utilisée (décision du 03/12/2026 : la voix pico n'était pas claire) :
+- d'abord Piper, voix française « siwis » (circuit/voix/), plus naturelle,
+  14 % plus lente que sa vitesse normale, articulée, la phrase dite d'un trait ;
+- à défaut, selon le système : Windows (Microsoft Hortense, par System.Speech),
+  Ubuntu (pico2wave, sinon espeak-ng).
 
 Le texte vient toujours de l'appel enregistré (numéro, service, poste) :
 jamais d'un texte envoyé par le navigateur.
@@ -22,6 +24,7 @@ import platform
 import shutil
 import subprocess
 import tempfile
+import wave
 from functools import lru_cache
 from pathlib import Path
 
@@ -30,6 +33,13 @@ from django.conf import settings
 journal = logging.getLogger(__name__)
 
 DELAI_SECONDES = 20
+
+# Voix Piper (licence CC-BY 4.0, voir circuit/voix/LISEZMOI.md), réglée à
+# l'écoute le 03/12/2026 : « Ticket, M 1, salle 2 » dit d'un trait, articulé.
+MODELE_PIPER = Path(__file__).resolve().parent / "voix" / "fr_FR-siwis-medium.onnx"
+LENTEUR = 1.14        # 14 % plus lent que la vitesse normale de la voix
+ARTICULATION = 0.35   # moins de variation du timbre (défaut de la voix : 0,667)
+REGULARITE = 0.4      # durée des sons plus régulière (défaut de la voix : 0,8)
 
 SCRIPT_WINDOWS = r"""
 $ErrorActionPreference = 'Stop'
@@ -58,13 +68,16 @@ def numero_parle(numero):
 
 
 def texte_annonce(appel):
-    """« Ticket M 1, Médecin, Salle 2 » : le numéro, le service, puis la salle du médecin."""
-    texte = f"{numero_parle(appel.numero_ticket)}, {appel.nom_service}"
-    if appel.poste:
-        from comptes.models import salle_lisible
+    """
+    « Ticket, M 1, Salle 2 » (décision du 03/12/2026) : le mot « ticket », le
+    numéro, puis la salle (ou le guichet). Sans salle, le service : « Ticket, P 1, Pharmacie ».
+    Chaque virgule devient une courte pause dans la voix.
+    """
+    from comptes.models import salle_lisible
 
-        texte += f", {salle_lisible(appel.poste)}"
-    return texte
+    numero = numero_parle(appel.numero_ticket).removeprefix("Ticket").strip()
+    lieu = salle_lisible(appel.poste) if appel.poste else appel.nom_service
+    return ", ".join(morceau for morceau in ("Ticket", numero, lieu) if morceau)
 
 
 def _commande(fichier, texte):
@@ -90,10 +103,35 @@ def _executer(commande, fichier, texte):
 
 
 @lru_cache(maxsize=1)
+def voix_piper():
+    """Voix Piper chargée une fois par processus, ou None (module ou fichier absent)."""
+    if not MODELE_PIPER.exists():
+        return None
+    try:
+        from piper import PiperVoice
+
+        return PiperVoice.load(MODELE_PIPER)
+    except Exception as erreur:  # noqa: BLE001 - toute panne de Piper : on garde l'ancienne voix
+        journal.warning("Voix Piper indisponible : %s", erreur)
+        return None
+
+
+def _fabriquer_piper(voix, fichier, texte):
+    """« Ticket, M 1, salle 2. » : une seule phrase, les virgules font de courtes respirations."""
+    from piper import SynthesisConfig
+
+    reglage = SynthesisConfig(length_scale=LENTEUR, noise_scale=ARTICULATION, noise_w_scale=REGULARITE)
+    with wave.open(str(fichier), "wb") as sortie:
+        voix.synthesize_wav(texte.rstrip(".") + ".", sortie, syn_config=reglage)
+
+
+@lru_cache(maxsize=1)
 def voix_disponible():
     """Vrai si le serveur sait fabriquer une annonce en français."""
     if not getattr(settings, "ANNONCE_VOCALE_SERVEUR", True):
         return False
+    if voix_piper() is not None:
+        return True
     commande = _commande(Path("essai.wav"), "essai")
     if commande is None:
         return False
@@ -117,7 +155,10 @@ def fichier_annonce(texte):
     la synthèse est impossible.
     """
     empreinte = hashlib.sha256(texte.encode("utf-8")).hexdigest()[:32]
-    fichier = dossier_annonces() / f"{empreinte}.wav"
+    # Nom propre à la voix Piper : les annonces déjà fabriquées avec l'ancienne
+    # voix (gardées sur le serveur) ne sont plus rejouées.
+    voix = voix_piper() if getattr(settings, "ANNONCE_VOCALE_SERVEUR", True) else None
+    fichier = dossier_annonces() / (f"piper-{empreinte}.wav" if voix else f"{empreinte}.wav")
     if fichier.exists() and fichier.stat().st_size > 0:
         return fichier
     if not voix_disponible():
@@ -127,8 +168,13 @@ def fichier_annonce(texte):
     descripteur, temporaire = tempfile.mkstemp(suffix=".wav", dir=dossier_annonces())
     os.close(descripteur)
     try:
-        commande = _commande(Path(temporaire), texte)
-        if commande is None or _executer(commande, temporaire, texte) != 0 or os.path.getsize(temporaire) == 0:
+        if voix is not None:
+            _fabriquer_piper(voix, temporaire, texte)
+            commande, retour = None, 0
+        else:
+            commande = _commande(Path(temporaire), texte)
+            retour = None if commande is None else _executer(commande, temporaire, texte)
+        if (voix is None and commande is None) or retour != 0 or os.path.getsize(temporaire) == 0:
             journal.warning("Annonce vocale impossible pour « %s ».", texte)
             return None
         os.replace(temporaire, fichier)

@@ -58,7 +58,7 @@
         <li style="display:block">
             <div class="ligne"><strong>{{ a.centre.nom }}</strong><span class="etiquette {% if a.actif %}ok{% endif %} pousse">{% if a.actif %}Active{% else %}Inactive{% endif %}</span></div>
             <div class="discret">Rôle : {% if a.groupe_id %}{{ a.groupe.name }}{% else %}{{ a.get_role_display }}{% endif %}
-                · Services : {% for s in a.services_autorises.all %}{{ s.service.nom }}{% if not forloop.last %}, {% endif %}{% empty %}tous{% endfor %}
+                · Services : {% for s in a.services_actifs %}{{ s.service.nom }}{% if not forloop.last %}, {% endif %}{% empty %}tous{% endfor %}
                 {% if a.salle %} · Salle : {{ a.salle }}{% endif %}
                 {% with nb=a.permissions.all|length %}{% if nb %} · {{ nb }} droit{{ nb|pluralize }} en plus{% endif %}{% endwith %}</div>
         </li>

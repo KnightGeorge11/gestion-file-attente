@@ -122,7 +122,7 @@ class AdministrationTests(BaseVues):
         self.assertEqual(salle_lisible(" 2 "), "Salle 2")
         self.assertEqual(salle_lisible("Salle 3"), "Salle 3")
         appel = type("A", (), {"numero_ticket": "M001", "nom_service": "Médecin", "poste": "1"})()
-        self.assertEqual(texte_annonce(appel), "Ticket M 1, Médecin, Salle 1")
+        self.assertEqual(texte_annonce(appel), "Ticket, M 1, Salle 1")
 
     def test_profil_plateforme_cache_a_l_administrateur_de_centre(self):
         AffectationUtilisateur.objects.create(utilisateur=self.plateforme, centre=self.d.centre, actif=False)

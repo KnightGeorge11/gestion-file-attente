@@ -7,7 +7,7 @@
     <div class="carte">
         <div class="marque-carte"><span class="titre-icone">{% icone "centre" %}</span>Salle de consultation</div>
         <h1>Indiquer votre salle</h1>
-        <p class="discret">Centre actuel : <strong>{{ centre_actif.nom }}</strong>. À chaque appel, l'écran de la salle d'attente annonce le numéro, le service et votre salle : « Ticket M 1, Médecin, Salle 1 ». Écrivez la salle comme elle doit être lue : « Salle 1 », « Bureau 3 ».</p>
+        <p class="discret">Centre actuel : <strong>{{ centre_actif.nom }}</strong>. À chaque appel, l'écran de la salle d'attente annonce le numéro et votre salle : « Ticket, M 1, Salle 1 ». Écrivez la salle comme elle doit être lue : « Salle 1 », « Bureau 3 ».</p>
         {% if erreur %}<div class="encart attention">{% icone "alerte" %}<span>{{ erreur }}</span></div>{% endif %}
         <form method="post">
             {% csrf_token %}<input type="hidden" name="next" value="{{ suite }}">

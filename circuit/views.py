@@ -119,15 +119,16 @@ def bornes(request):
     from centres.models import ImprimanteTicket
     from parcours.models import Parcours
     from parcours.simple import (
-        bornes_sans, circuit, lettre_proposee, lignes_editeur_chemin, service_du_nom, service_infirmerie,
-        services_sans_bouton,
+        bornes_sans, circuit, lettre_proposee, lignes_editeur_chemin, parcours_vers_service_desactive,
+        service_du_nom, service_infirmerie, services_sans_bouton,
     )
 
     # Services proposés à la borne, avec le chemin du patient (décision du 27/11/2026),
-    # et les bornes qui ne les affichent pas (30/11/2026).
+    # et les bornes qui ne les affichent pas (30/11/2026). Un service désactivé
+    # n'apparaît plus (03/12/2026).
     services_borne = []
-    for parcours in Parcours.objects.filter(centre=request.centre_actif, actif=True).order_by(
-            "ordre_affichage", "libelle_borne"):
+    for parcours in Parcours.objects.filter(centre=request.centre_actif, actif=True).exclude(
+            pk__in=parcours_vers_service_desactive()).order_by("ordre_affichage", "libelle_borne"):
         services_borne.append({"parcours": parcours, "circuit": circuit(parcours),
                                "lignes_chemin": lignes_editeur_chemin(parcours),
                                "bornes_sans": bornes_sans(parcours, liste),
@@ -384,11 +385,16 @@ def ecran_connexion(request):
 
 
 def _affichages_du_centre(centre):
+    """Réglages d'écran ; un service désactivé n'est plus cité (03/12/2026)."""
+    from django.db.models import Prefetch
+
     from centres.models import EcranAffichage
 
     return list(
         EcranAffichage.objects.filter(centre=centre, actif=True)
-        .prefetch_related("services").order_by("libelle")
+        .prefetch_related(Prefetch("services", queryset=Service.objects.filter(actif=True),
+                                   to_attr="services_actifs"))
+        .order_by("libelle")
     )
 
 

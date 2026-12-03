@@ -187,6 +187,17 @@ def bornes_sans(parcours, bornes):
     return [b for b in bornes if b.actif and b.choisis and parcours.pk not in b.choisis]
 
 
+def parcours_vers_service_desactive():
+    """
+    Parcours dont le chemin publié passe par un service désactivé (03/12/2026) :
+    on les cache de la borne et de la page Borne, car le patient serait bloqué
+    à ce service. Ils reviennent seuls si le service est réactivé.
+    """
+    from parcours.models import ParcoursVersion
+
+    return ParcoursVersion.objects.filter(statut="PUBLIEE", etapes__service__actif=False).values("parcours_id")
+
+
 def services_sans_bouton(centre):
     """
     Services du centre sans bouton à la borne (30/11/2026) : par exemple créés

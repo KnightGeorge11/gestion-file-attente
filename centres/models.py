@@ -592,9 +592,11 @@ class Borne(ModeleCentre):
         # Seulement les services prêts : un parcours créé dans l'administration
         # sans version publiée apparaissait sur la borne, et le patient recevait
         # « Ce parcours n'a pas de version publiée » (27/11/2026).
+        from parcours.simple import parcours_vers_service_desactive
+
         tous = Parcours.objects.filter(
             centre_id=self.centre_id, actif=True, visible_borne=True, versions__statut="PUBLIEE",
-        ).distinct()
+        ).exclude(pk__in=parcours_vers_service_desactive()).distinct()
         return tous
 
     def parcours_proposes(self):

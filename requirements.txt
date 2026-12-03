@@ -3,10 +3,18 @@ asgiref==3.13.0
 chardet==7.7.0
 Django==5.2.19
 et_xmlfile==2.0.0
+flatbuffers==25.12.19
 # Serveur d'application sous Ubuntu (docs/DEPLOIEMENT_UBUNTU.md) ; inutile sous Windows.
 gunicorn==23.0.0
+# Voix des annonces de l'écran (circuit/annonce_vocale.py, 03/12/2026) et ses dépendances.
+numpy==2.5.5
+onnxruntime==1.32.0
 openpyxl==3.1.5
+packaging==26.4
+pathvalidate==3.3.1
 pillow==13.0.0
+piper-tts==1.8.0
+protobuf==7.36.2
 psycopg==3.3.9
 psycopg-binary==3.3.9
 python-dotenv==1.2.4
