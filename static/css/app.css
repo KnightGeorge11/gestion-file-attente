@@ -932,3 +932,29 @@ details.modifier-chemin > summary { padding: 6px 10px; font-size: .85rem; }
 .numero-etape { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%;
   background: var(--primaire-clair); color: var(--primaire-texte); font-size: .75rem; font-weight: 700; }
 .fleche-chemin { color: var(--discret); }
+
+/* Mes notifications (03/12/2026) : trois colonnes par état, la demande ouverte en détail à côté */
+.notif-tableau { display: grid; grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr); gap: var(--espace-4); align-items: start; }
+.notif-colonnes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--espace-3); }
+.notif-colonne { background: var(--surface-2); border: 1px solid var(--bordure); border-radius: var(--rayon); padding: 10px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.notif-colonne-titre { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.notif-colonne-titre .compteur { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: #fff; border: 1px solid var(--bordure); font-size: .8rem; text-align: center; font-weight: 700; color: var(--marine-900); }
+.notif-item { display: flex; flex-direction: column; gap: 4px; padding: 10px; border-radius: var(--rayon-petit); background: #fff; border: 1px solid var(--bordure); border-left: 4px solid var(--bordure); color: inherit; text-decoration: none; }
+.notif-item.alerte { border-left-color: var(--alerte); }
+.notif-item.attention { border-left-color: var(--attention); }
+.notif-item.ok { border-left-color: var(--ok); }
+.notif-item:hover { border-color: var(--primaire); }
+.notif-item.ouverte { border-color: var(--primaire); box-shadow: 0 0 0 2px var(--primaire-clair); }
+.notif-item-motif { font-weight: 600; color: var(--marine-900); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notif-item .discret { font-size: .82rem; }
+.pastille-nouvelle { font-size: .72rem; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: var(--alerte); color: #fff; }
+.notif-vide { margin: 4px 2px; font-size: .85rem; }
+.notif-detail { position: sticky; top: 90px; min-width: 0; }
+.notif-detail > .carte { margin: 0; }
+@media (max-width: 1280px) {
+  .notif-tableau { grid-template-columns: minmax(0, 1fr); }
+  .notif-detail { position: static; }
+}
+@media (max-width: 720px) {
+  .notif-colonnes { grid-template-columns: minmax(0, 1fr); }
+}

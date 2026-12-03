@@ -6,6 +6,8 @@ son compte. Toutes les vérifications (centre actif, portée du service,
 permission) sont faites côté serveur.
 """
 
+from urllib.parse import urlencode
+
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.db.models import Avg, Case, Count, F, Q, Value, When
@@ -1171,6 +1173,73 @@ def demandes(request):
     )
 
 
+COLONNES_NOTIFICATIONS = (("nouvelles", "Nouvelles", "alerte"), ("en_cours", "En cours", "attention"),
+                          ("traitees", "Traitées", "ok"))
+PERIODES_NOTIFICATIONS = (("jour", "Aujourd'hui"), ("7j", "7 derniers jours"), ("30j", "30 derniers jours"),
+                          ("tout", "Toute la période"))
+ORIGINES_NOTIFICATIONS = (("", "Toutes les origines"), ("medecin", "Patients envoyés par un médecin"),
+                          ("autre", "Visiteurs « Autre » (accueil)"))
+TRIS_NOTIFICATIONS = (("recentes", "Plus récentes d'abord"), ("anciennes", "Plus anciennes d'abord"),
+                      ("ticket", "Par numéro de ticket"))
+FILTRES_NOTIFICATIONS = ("numero", "periode", "origine", "tri")
+
+
+def _tri_notifications(request, centre):
+    """
+    Filtres et tri de « Mes notifications » (décision du 03/12/2026) : les
+    demandes sont rangées en trois colonnes (nouvelles, en cours, traitées) et
+    celle qui est ouverte s'affiche en détail à côté.
+    Nouvelle : aucune réponse. Traitée : demande clôturée, ou réponse
+    « traitée » / « non réalisable ». En cours : les autres.
+    """
+    from datetime import datetime, time, timedelta
+
+    from django.db.models import Exists, OuterRef
+
+    def choix(nom, possibles, defaut):
+        valeur = request.GET.get(nom, defaut)
+        return valeur if valeur in dict(possibles) else defaut
+
+    periode = choix("periode", PERIODES_NOTIFICATIONS, "7j")
+    origine = choix("origine", ORIGINES_NOTIFICATIONS, "")
+    tri = choix("tri", TRIS_NOTIFICATIONS, "recentes")
+    numero = request.GET.get("numero", "").strip().upper()[:20]
+
+    reponses = ReponseNotification.objects.filter(notification=OuterRef("pk"))
+    liste = (
+        Notification.objects.filter(centre=centre, destinataire=request.user)
+        .annotate(a_une_reponse=Exists(reponses),
+                  traitee=Exists(reponses.filter(statut__in=ReponseNotification.STATUTS_FINAUX)))
+    )
+    if periode != "tout":
+        maintenant = maintenant_centre(centre)
+        jours = {"jour": 0, "7j": 6, "30j": 29}[periode]
+        debut = datetime.combine(maintenant.date() - timedelta(days=jours), time.min, tzinfo=maintenant.tzinfo)
+        liste = liste.filter(date__gte=debut)
+    if origine == "autre":
+        liste = liste.filter(demande__ticket__mode=Ticket.Mode.AUTRE)
+    elif origine == "medecin":
+        liste = liste.exclude(demande__ticket__mode=Ticket.Mode.AUTRE)
+    if numero:
+        liste = liste.filter(demande__ticket__numero__icontains=numero)
+    ordre = {"recentes": ("-date", "-pk"), "anciennes": ("date", "pk"),
+             "ticket": ("demande__ticket__numero", "-date")}[tri]
+    filtres = {"numero": numero, "periode": periode, "origine": origine, "tri": tri}
+    return {
+        "liste": liste.order_by(*ordre),
+        **filtres,
+        "filtres_url": urlencode(filtres),
+        "periodes": PERIODES_NOTIFICATIONS, "origines": ORIGINES_NOTIFICATIONS, "tris": TRIS_NOTIFICATIONS,
+        "filtre_actif": bool(numero or origine or periode != "7j" or tri != "recentes"),
+    }
+
+
+def _etat_notification(notification):
+    if notification.traitee or notification.demande.statut == DemandeAutre.Statut.CLOTUREE:
+        return "traitees"
+    return "en_cours" if notification.a_une_reponse else "nouvelles"
+
+
 @centre_actif_requis
 def notifications(request):
     centre = request.centre_actif
@@ -1188,13 +1257,15 @@ def notifications(request):
                 messages.success(request, f"Réponse envoyée à {notification.transmise_par}.")
         except ErreurCircuit as erreur:
             messages.error(request, " ".join(erreur.messages))
-        return redirect("circuit:notifications")
+        # Retour sur la même demande, avec les mêmes filtres (03/12/2026).
+        filtres = {cle: request.POST[cle] for cle in FILTRES_NOTIFICATIONS if request.POST.get(cle)}
+        return redirect(f"{reverse('circuit:notifications')}?{urlencode({**filtres, 'n': notification.pk})}")
 
+    tri = _tri_notifications(request, centre)
     mes_notifications = list(
-        Notification.objects.filter(centre=centre, destinataire=request.user)
+        tri["liste"]
         .select_related("demande", "demande__ticket", "demande__motif", "transmise_par", "service")
-        .prefetch_related("reponses")
-        .order_by("-date")[:100]
+        .prefetch_related("reponses")[:100]
     )
     # Dernier appel fait par CETTE personne (pas l'appel du médecin avant l'envoi).
     derniers = {}
@@ -1202,9 +1273,16 @@ def notifications(request):
         agent=request.user, ticket__in=[n.demande.ticket_id for n in mes_notifications]
     ).order_by("date"):
         derniers[appel.ticket_id] = appel
+    colonnes = {cle: [] for cle, _, _ in COLONNES_NOTIFICATIONS}
     for n in mes_notifications:
         n.du_medecin = n.demande.ticket.mode != Ticket.Mode.AUTRE
         n.dernier_appel = derniers.get(n.demande.ticket_id)
+        n.etat = _etat_notification(n)
+        colonnes[n.etat].append(n)
+    # Demande ouverte : celle de l'adresse, sinon la première nouvelle, puis en cours.
+    choisie = entier(request.GET.get("n"))
+    ouverte = next((n for n in mes_notifications if n.pk == choisie), None) or next(
+        (colonnes[cle][0] for cle in ("nouvelles", "en_cours", "traitees") if colonnes[cle]), None)
     Notification.objects.filter(
         centre=centre, destinataire=request.user, date_lecture__isnull=True
     ).update(date_lecture=timezone.now())
@@ -1227,11 +1305,14 @@ def notifications(request):
         "circuit/notifications.html",
         {
             "notifications": mes_notifications,
+            "colonnes": [(cle, libelle, teinte, colonnes[cle]) for cle, libelle, teinte in COLONNES_NOTIFICATIONS],
+            "ouverte": ouverte,
             "envoyes": envoyes,
             "avec_salle": a_une_salle(affectation_active(request.user, centre)),
             "salle_agent": getattr(affectation_active(request.user, centre), "salle", "") or "",
             "statuts": ReponseNotification.Statut.choices,
             "aujourd_hui": maintenant_centre(centre).date(),
+            **{cle: valeur for cle, valeur in tri.items() if cle != "liste"},
         },
     )
 
