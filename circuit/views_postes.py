@@ -265,7 +265,7 @@ def borne_emettre(request):
     with transaction.atomic():
         # Verrou sur la borne : deux appuis simultanés passent l'un après
         # l'autre, et le second voit le ticket du premier.
-        Borne.objects.select_for_update().filter(pk=poste.pk).first()
+        Borne.objects.select_for_update(of=("self",)).filter(pk=poste.pk).first()
         maintenant = timezone.now()
         # Limitation de débit par borne. Double appui : on revient à l'accueil
         # de la borne avec un message, jamais une page brute sans issue.

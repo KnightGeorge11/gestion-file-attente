@@ -605,7 +605,7 @@ def prendre_en_charge(entree, agent, oral=False):
         ).values_list("passage__ticket__parcours_id", flat=True).first()
     )
     if parcours_quota is not None:
-        Parcours.objects.select_for_update().filter(pk=parcours_quota).first()
+        Parcours.objects.select_for_update(of=("self",)).filter(pk=parcours_quota).first()
     entree = _verrouiller_entree(entree.pk)
     service = entree.file.service
     passage = entree.passage
